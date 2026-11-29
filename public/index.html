@@ -106,6 +106,29 @@ dialog[open]::backdrop{animation:fade .2s}
 .tb a[aria-current="page"] svg{animation:bob .38s ease-out}
 .tb .mid::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--ac);opacity:0;pointer-events:none;animation:ring 2.4s ease-out infinite}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (min-width:560px) and (max-width:767px){.app,.tb{max-width:640px}.grid{grid-template-columns:repeat(3,1fr)}}
+@media (min-width:768px){
+body{background:var(--bg);padding-left:200px}
+.app{max-width:none}
+.pg{padding:28px 32px 48px;max-width:1040px;margin:0 auto}
+.tb{left:0;right:auto;top:0;bottom:0;transform:none;width:200px;max-width:none;flex-direction:column;align-items:stretch;gap:4px;border-top:0;border-right:1px solid var(--line);padding:calc(24px + env(safe-area-inset-top,0px)) 12px 24px}
+.tb::before{content:"棍母电竞";font-weight:800;font-size:19px;padding:0 14px 18px}
+.tb a,.tb button{flex:none;grid-auto-flow:column;justify-content:start;justify-items:start;align-items:center;gap:12px;font-size:15px;padding:10px 14px;border-radius:10px}
+.tb a:hover,.tb button:hover{background:var(--bg)}
+.tb a[aria-current="page"]{background:var(--bg);color:var(--ac);font-weight:700}
+.tb .mid{position:static;order:9;width:auto;height:auto;margin:auto 0 0;border:0;box-shadow:none;border-radius:10px;padding:11px 14px;color:#fff;background:var(--ac)}
+.tb .mid:hover{background:var(--ac);opacity:.9}
+.tb .mid::after{display:none}
+.bn{padding:30px 28px}.bn b{font-size:30px}
+.sb{max-width:520px}.gd{max-width:640px}
+#detail .pg,#pdetail .pg{max-width:720px}
+#admin .pg{max-width:900px}
+.dock{bottom:16px}
+.shots{grid-template-columns:repeat(3,1fr)}
+}
+@media (min-width:1000px){.grid{grid-template-columns:repeat(3,1fr);gap:14px}#ml{display:grid;grid-template-columns:1fr 1fr;gap:10px}#ml .mc{margin-top:0}}
+@media (min-width:1280px){.grid{grid-template-columns:repeat(4,1fr)}}
+@media (hover:hover){.pc,.mc{transition:box-shadow .15s,transform .12s}.pc:hover,.mc:hover{box-shadow:0 4px 14px rgba(0,0,0,.12)}}
 </style>
 </head>
 <body data-v="home">
