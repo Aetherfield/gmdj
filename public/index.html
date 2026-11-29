@@ -175,9 +175,9 @@ function mk(base,add){return["保底机制：基础保底 "+base+"W，每炸单 
 var DEF={
  settings:{slogan:"三角洲行动，一起打。",notice:"护航、跑刀、陪跑都有。下单请先加客服，本站不支持在线支付。",rules:"1. 本站不支持在线支付，价格和时间都和客服确认\n2. 未成年人请先征得家长同意\n3. 具体规则以各单子详情页为准",wechat:"待填写",about:"同学一起搞的电竞组织，护航、跑刀、陪跑。"},
  members:[
-  {id:"棍母丨Aether",kdN:11.9,kdC:2.1,kdT:1.9,loss:123.4,evac:48.6},
-  {id:"棍母丨示例乙",kdN:6.3,kdC:1.4,kdT:0.8,loss:76.2,evac:41.0},
-  {id:"棍母丨示例丙",kdN:9.1,kdC:3.0,kdT:2.6,loss:210.8,evac:55.3}],
+  {id:"棍母丨Aether",kdN:11.9,kdC:2.1,kdT:1.9,loss:"123.4K",evac:48.6},
+  {id:"棍母丨示例乙",kdN:6.3,kdC:1.4,kdT:0.8,loss:"76.2K",evac:41.0},
+  {id:"棍母丨示例丙",kdN:9.1,kdC:3.0,kdT:2.6,loss:"210.8K",evac:55.3}],
  orders:[
   {title:"机密航天双人护 300w",tag:"护航",desc:"保底 300w，每炸一把加 50w",price:"68",old:"",status:"on",rules:mk(300,50)},
   {title:"机密航天双人护 500w",tag:"护航",desc:"保底 500w，每炸一把加 50w",price:"98",old:"",status:"on",rules:mk(500,50)},
@@ -219,9 +219,9 @@ function render(){
  var mq=$("mq").value.trim().toLowerCase();
  var rows=S.members.filter(function(m){return!mq||String(m.id).toLowerCase().indexOf(mq)>-1}).sort(function(a,b){
   if(sortK==="id")return sortD*String(a.id).localeCompare(String(b.id),"zh");
-  return sortD*((parseFloat(a[sortK])||0)-(parseFloat(b[sortK])||0))});
+  var f=sortK==="loss"?lv:function(x){return parseFloat(x)||0};return sortD*(f(a[sortK])-f(b[sortK]))});
  $("ml").innerHTML=rows.length?rows.map(function(m){var nm=String(m.id),c=nm.indexOf("丨")>-1?nm.split("丨").pop():nm;
-  return'<div class="mc" data-p="'+S.members.indexOf(m)+'">'+av(m,c)+'<div style="flex:1;min-width:0"><div class="nm">'+esc(nm)+'</div><div class="kd num">KD '+f1(m.kdN)+'|'+f1(m.kdC)+'|'+f1(m.kdT)+'</div><div class="sm num">战损比 '+f1(m.loss)+'K　撤离率 '+f1(m.evac)+'%</div><div class="sm">更新于 '+dstr(m.updated)+'</div></div><button class="btn cp" data-cp="'+esc(nm)+'">复制ID</button></div>'}).join(""):'<div class="empty">没有找到这个ID。</div>';
+  return'<div class="mc" data-p="'+S.members.indexOf(m)+'">'+av(m,c)+'<div style="flex:1;min-width:0"><div class="nm">'+esc(nm)+'</div><div class="kd num">KD '+f1(m.kdN)+'|'+f1(m.kdC)+'|'+f1(m.kdT)+'</div><div class="sm num">战损比 '+lossT(m.loss)+'　撤离率 '+f1(m.evac)+'%</div><div class="sm">更新于 '+dstr(m.updated)+'</div></div><button class="btn cp" data-cp="'+esc(nm)+'">复制ID</button></div>'}).join(""):'<div class="empty">没有找到这个ID。</div>';
 }
 function cvs(o){return o.img?' style="background-size:cover;background-position:center;background-image:linear-gradient(180deg,rgba(0,0,0,.05) 40%,rgba(0,0,0,.65)),url(\''+esc(o.img)+'\')"':""}
 function av(m,c){return'<div class="av"'+(m.avatar?' style="background:url(\''+esc(m.avatar)+'\') center/cover"':"")+'>'+(m.avatar?"":esc(c.charAt(0)||"?"))+'</div>'}
@@ -231,10 +231,12 @@ function cp(s,b){var o=b.textContent,done=function(ok){b.textContent=ok?"已复�
 function upImg(f,max,q,cb){var u=URL.createObjectURL(f),im=new Image();im.onload=function(){var s=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement("canvas"),x;c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
  if(API&&PW){c.toBlob(function(b){fetch("/api/img",{method:"POST",headers:{"Authorization":"Bearer "+PW,"Content-Type":"image/jpeg"},body:b}).then(function(r){if(!r.ok)throw r.status;return r.json()}).then(function(j){cb(j.url)}).catch(function(e){alert("上传失败（"+e+"）")})},"image/jpeg",q)}else cb(c.toDataURL("image/jpeg",q))};
  im.onerror=function(){alert("图片读取失败")};im.src=u}
+function lossT(v){return v==null||v===""?"-":typeof v==="number"?v+"K":esc(v)}
+function lv(v){if(typeof v==="number")return v*1e3;var s=String(v).trim().toUpperCase(),n=parseFloat(s)||0;return /M$/.test(s)?n*1e6:/K$/.test(s)?n*1e3:/W$/.test(s)?n*1e4:n}
 function dstr(s){return s?String(s).slice(5):"未更新"}
 function today(){return new Date(Date.now()+288e5).toISOString().slice(0,10)}
 function renderPlayer(i){var m=S.members[i],nm=String(m.id),c=nm.indexOf("丨")>-1?nm.split("丨").pop():nm,sh=m.shots||[];
- $("pdetail").innerHTML='<div class="pg"><a class="bk" href="#rank">‹ 返回</a><div class="hd">'+av(m,c)+'<div style="flex:1;min-width:0"><b style="font-size:18px">'+esc(nm)+'</b><div class="sm">更新于 '+dstr(m.updated)+'</div></div><button class="btn cp" data-cp="'+esc(nm)+'">复制ID</button></div><div class="box"><h3>战绩</h3><div class="st3 num"><div><b>'+f1(m.kdN)+'|'+f1(m.kdC)+'|'+f1(m.kdT)+'</b><span>KD</span></div><div><b>'+f1(m.loss)+'K</b><span>战损比</span></div><div><b>'+f1(m.evac)+'%</b><span>撤离率</span></div></div></div><div class="box"><h3>战绩截图</h3>'+(sh.length?'<div class="shots">'+sh.map(function(u){return'<img src="'+esc(u)+'" data-lb="'+esc(u)+'" alt="战绩截图" loading="lazy">'}).join("")+'</div>':'<div class="sm">还没有上传截图。</div>')+'</div></div>'}
+ $("pdetail").innerHTML='<div class="pg"><a class="bk" href="#rank">‹ 返回</a><div class="hd">'+av(m,c)+'<div style="flex:1;min-width:0"><b style="font-size:18px">'+esc(nm)+'</b><div class="sm">更新于 '+dstr(m.updated)+'</div></div><button class="btn cp" data-cp="'+esc(nm)+'">复制ID</button></div><div class="box"><h3>战绩</h3><div class="st3 num"><div><b>'+f1(m.kdN)+'|'+f1(m.kdC)+'|'+f1(m.kdT)+'</b><span>KD</span></div><div><b>'+lossT(m.loss)+'</b><span>战损比</span></div><div><b>'+f1(m.evac)+'%</b><span>撤离率</span></div></div></div><div class="box"><h3>战绩截图</h3>'+(sh.length?'<div class="shots">'+sh.map(function(u){return'<img src="'+esc(u)+'" data-lb="'+esc(u)+'" alt="战绩截图" loading="lazy">'}).join("")+'</div>':'<div class="sm">还没有上传截图。</div>')+'</div></div>'}
 function renderDetail(i){var o=S.orders[i],on=o.status==="on";
  var lines=String(o.rules||"").split("\n").filter(Boolean).map(function(l){var e=esc(l);if(/^[一二三四五]、/.test(l))return'<p class="rh">'+e+'</p>';if(l.charAt(0)==="•")return'<p class="rb">'+e+'</p>';return'<p>'+e.replace(/^([^：]{1,12})：/,'<b>$1：</b>')+'</p>'}).join("");
  $("detail").innerHTML='<div class="pg"><a class="bk" href="#orders">‹ 返回</a><div class="cv c'+(i%4)+' big"'+cvs(o)+'>'+(o.tag?'<span>'+esc(o.tag)+'</span>':"")+'<b>'+esc(o.title)+'</b></div><div class="box"><div class="pp"><em style="font-size:24px">'+yen(o.price)+'</em>'+(o.old?'<s>'+yen(o.old)+'</s>':"")+'</div><div class="sm" style="margin-top:4px">'+esc(o.desc)+'</div></div><div class="box rl"><h3>单子规则</h3>'+(lines||'<div class="sm">暂无</div>')+'</div><div class="box sm">本站不支持在线支付。点下面的按钮加客服微信，报上单子名称即可。</div><div class="dock"><button class="btn pri" '+(on?'data-o="'+i+'">加客服下单':'disabled>暂不接')+'</button></div></div>'}
@@ -257,7 +259,7 @@ document.addEventListener("click",function(e){
 });
 $("q").addEventListener("input",render);$("mq").addEventListener("input",render);
 
-var MF=[["id","游戏ID","text"],["kdN","普通KD","number"],["kdC","机密KD","number"],["kdT","绝密KD","number"],["loss","战损比（K）","number"],["evac","撤离率（%）","number"],["updated","更新时间","date"]];
+var MF=[["id","游戏ID","text"],["kdN","普通KD","number"],["kdC","机密KD","number"],["kdT","绝密KD","number"],["loss","战损比（直接填，如 123.4K / 1.2M）","text"],["evac","撤离率（%）","number"],["updated","更新时间","date"]];
 function renderAdm(){
  var st=S.settings;
  $("a-set").innerHTML='<div class="card">'+[["slogan","标语"],["notice","横幅公告"],["rules","下单须知"],["wechat","客服微信号"],["about","关于"]].map(function(k){return'<label class="w2">'+k[1]+'<input data-g="settings" data-f="'+k[0]+'" value="'+esc(st[k[0]])+'"></label>'}).join("")+'</div>';
@@ -278,7 +280,7 @@ $("admin").addEventListener("click",function(e){var t=e.target;
  if(t.dataset.imgdel){var pr=t.dataset.imgdel.split(":");S[pr[0]][+pr[1]][pr[0]==="orders"?"img":"avatar"]="";save();renderAdm();render()}
  if(t.dataset.qrdel){S.settings.qr="";save();qrp();render()}
  if(t.dataset.del){S[t.dataset.del].splice(+t.dataset.i,1);save();renderAdm();render()}
- if(t.id==="add-mem"){S.members.push({id:"棍母丨新成员",kdN:0,kdC:0,kdT:0,loss:0,evac:0});save();renderAdm();render()}
+ if(t.id==="add-mem"){S.members.push({id:"棍母丨新成员",kdN:0,kdC:0,kdT:0,loss:"",evac:0});save();renderAdm();render()}
  if(t.id==="add-ord"){S.orders.push({title:"新单子",tag:"",desc:"",price:"面议",old:"",status:"on"});save();renderAdm();render()}
  if(t.id==="reset"&&confirm("所有改动会丢失，确定恢复示例数据？")){S=JSON.parse(JSON.stringify(DEF));save();renderAdm();render()}
  if(t.id==="exp")$("json").value=JSON.stringify(S,null,1);
