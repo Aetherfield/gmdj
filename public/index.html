@@ -65,6 +65,9 @@ body[data-v="order"] #detail{display:block}
 .st3{display:grid;grid-template-columns:1.7fr 1fr 1fr;gap:8px;text-align:center}.st3 b{display:block;font-size:17px}.st3 span{font-size:12px;color:var(--mut)}
 .shots{display:grid;grid-template-columns:1fr 1fr;gap:8px}.shots img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;cursor:zoom-in;background:var(--line)}
 .th{display:inline-flex;gap:2px;align-items:flex-start;margin:0 6px 6px 0}.th img{width:56px;height:42px;object-fit:cover;border-radius:6px}
+.tt,.tg{display:inline-block;border-radius:4px;padding:0 6px;font-size:11px;margin-left:6px;font-weight:600;vertical-align:1px}
+.tt{background:#fbbf24;color:#3b2400}.tg{background:var(--line);color:var(--mut);font-weight:400}
+.chipl{display:flex;flex-wrap:wrap;gap:6px}.chipl .tg{margin:0;font-size:13px;padding:2px 10px;border-radius:12px}
 #lg{display:none}body.api:not(.in) #lg{display:grid}body.api:not(.in) #edit{display:none}#sv{display:none}body.in #sv{display:flex;align-items:center;gap:10px}.rb{padding-left:14px;margin:3px 0!important}
 footer{margin-top:24px;color:var(--mut);font-size:12px;text-align:center}
 .tb{position:fixed;z-index:20;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:520px;display:flex;align-items:flex-end;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -124,8 +127,8 @@ dialog[open]::backdrop{animation:fade .2s}
 
 <section id="rank"><div class="pg">
 <h2 style="margin-top:6px">员工列表</h2><div class="sm" id="lastup" style="margin:-6px 0 8px"></div>
-<div class="sb"><input id="mq" type="search" placeholder="搜游戏ID" aria-label="搜游戏ID"></div>
-<div class="chips" id="sorts" style="margin-top:10px"></div>
+<div class="sb"><input id="mq" type="search" placeholder="搜 ID / 头衔 / 干员" aria-label="搜员工"></div>
+<div class="chips" id="sorts" style="margin-top:10px"></div><div class="chips" id="plats" style="margin-top:8px"></div>
 <div id="ml"></div>
 </div></section>
 
@@ -175,9 +178,9 @@ function mk(base,add){return["保底机制：基础保底 "+base+"W，每炸单 
 var DEF={
  settings:{slogan:"三角洲行动，一起打。",notice:"护航、跑刀、陪跑都有。下单请先加客服，本站不支持在线支付。",rules:"1. 本站不支持在线支付，价格和时间都和客服确认\n2. 未成年人请先征得家长同意\n3. 具体规则以各单子详情页为准",wechat:"待填写",about:"同学一起搞的电竞组织，护航、跑刀、陪跑。"},
  members:[
-  {id:"棍母丨Aether",kdN:11.9,kdC:2.1,kdT:1.9,loss:"123.4K",evac:48.6},
-  {id:"棍母丨示例乙",kdN:6.3,kdC:1.4,kdT:0.8,loss:"76.2K",evac:41.0},
-  {id:"棍母丨示例丙",kdN:9.1,kdC:3.0,kdT:2.6,loss:"210.8K",evac:55.3}],
+  {id:"棍母丨Aether",title:"队长",plat:"双端",ops:"红狼、威龙",kdN:11.9,kdC:2.1,kdT:1.9,loss:"123.4K",evac:48.6},
+  {id:"棍母丨示例乙",title:"元老",plat:"手游",ops:"蜂医",kdN:6.3,kdC:1.4,kdT:0.8,loss:"76.2K",evac:41.0},
+  {id:"棍母丨示例丙",plat:"端游",ops:"无名、露娜",kdN:9.1,kdC:3.0,kdT:2.6,loss:"210.8K",evac:55.3}],
  orders:[
   {title:"机密航天双人护 300w",tag:"护航",desc:"保底 300w，每炸一把加 50w",price:"68",old:"",status:"on",rules:mk(300,50)},
   {title:"机密航天双人护 500w",tag:"护航",desc:"保底 500w，每炸一把加 50w",price:"98",old:"",status:"on",rules:mk(500,50)},
@@ -189,7 +192,7 @@ var DEF={
   {title:"鼠鼠陪跑单",tag:"陪跑",desc:"老板亲自进图，保底 150W，零战损吃饱",price:"28",old:"",status:"on",rules:["服务方式：老板亲自进图，打手陪跑","适用：绝密 / 机密","保底：150W","玩法：前 10 分钟找个阴暗角落一起蹲着聊天，等全装哥打完架撤离，再去核心区疯狂舔剩饭、摸死人包，主打一个零战损吃饱"].join("\n")},
   {title:"整活盲盒单",tag:"盲盒",desc:"按局计价，没成功免费补（最多 3 把）",price:"25",old:"",status:"on",rules:["计价：25 元 / 局","服务方式：打手纯跑刀 / 起极简阴间配装进图","玩法：靠身法、夺舍、阴人、蹲丢包等各种阴间玩法，或者打最后一队干碎全装哥","物资归属：物资全归老板","补单：没夺舍成功或者没撤出来免费补，最多 3 把"].join("\n")}]
 };
-var S=load(),sortK="kdT",sortD=-1,tagF="",API=false,PW="";
+var S=load(),sortK="kdT",sortD=-1,tagF="",API=false,PW="",platF="";
 function load(){try{var s=localStorage.getItem(KEY);if(s)return JSON.parse(s)}catch(e){}return JSON.parse(JSON.stringify(DEF))}
 function save(){if(API){var m=$("svm");if(m)m.textContent="有未保存的改动";return}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function esc(t){return String(t==null?"":t).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
@@ -215,13 +218,14 @@ function render(){
  $("tags").innerHTML=["全部"].concat(tags).map(function(t){return'<button data-t="'+(t==="全部"?"":esc(t))+'" class="'+((t==="全部"?"":t)===tagF?"on":"")+'">'+esc(t)+'</button>'}).join("");
  $("g-ord").innerHTML=cards(all.filter(function(x){return!tagF||x.o.tag===tagF}));
  $("sorts").innerHTML=[["kdT","KD"],["loss","战损比"],["evac","撤离率"],["id","名称"]].map(function(s){return'<button data-s="'+s[0]+'" class="'+(sortK===s[0]?"on":"")+'">'+s[1]+(sortK===s[0]?(sortD<0?" ↓":" ↑"):"")+'</button>'}).join("");
+ $("plats").innerHTML=["","端游","手游"].map(function(p){return'<button data-pf="'+p+'" class="'+(platF===p?"on":"")+'">'+(p||"全部")+'</button>'}).join("");
  var lu=S.members.reduce(function(a,m){return m.updated&&m.updated>a?m.updated:a},"");$("lastup").textContent=lu?"战绩最近更新："+lu:"";
  var mq=$("mq").value.trim().toLowerCase();
- var rows=S.members.filter(function(m){return!mq||String(m.id).toLowerCase().indexOf(mq)>-1}).sort(function(a,b){
+ var rows=S.members.filter(function(m){return(!platF||m.plat===platF||m.plat==="双端")&&(!mq||(String(m.id)+(m.title||"")+(m.ops||"")).toLowerCase().indexOf(mq)>-1)}).sort(function(a,b){
   if(sortK==="id")return sortD*String(a.id).localeCompare(String(b.id),"zh");
   var f=sortK==="loss"?lv:function(x){return parseFloat(x)||0};return sortD*(f(a[sortK])-f(b[sortK]))});
  $("ml").innerHTML=rows.length?rows.map(function(m){var nm=String(m.id),c=nm.indexOf("丨")>-1?nm.split("丨").pop():nm;
-  return'<div class="mc" data-p="'+S.members.indexOf(m)+'">'+av(m,c)+'<div style="flex:1;min-width:0"><div class="nm">'+esc(nm)+'</div><div class="kd num">KD '+f1(m.kdN)+'|'+f1(m.kdC)+'|'+f1(m.kdT)+'</div><div class="sm num">战损比 '+lossT(m.loss)+'　撤离率 '+f1(m.evac)+'%</div><div class="sm">更新于 '+dstr(m.updated)+'</div></div><button class="btn cp" data-cp="'+esc(nm)+'">复制ID</button></div>'}).join(""):'<div class="empty">没有找到这个ID。</div>';
+  return'<div class="mc" data-p="'+S.members.indexOf(m)+'">'+av(m,c)+'<div style="flex:1;min-width:0"><div class="nm">'+esc(nm)+badges(m)+'</div><div class="kd num">KD '+f1(m.kdN)+'|'+f1(m.kdC)+'|'+f1(m.kdT)+'</div><div class="sm num">战损比 '+lossT(m.loss)+'　撤离率 '+f1(m.evac)+'%</div>'+opsL(m)+'<div class="sm">更新于 '+dstr(m.updated)+'</div></div><button class="btn cp" data-cp="'+esc(nm)+'">复制ID</button></div>'}).join(""):'<div class="empty">没有找到这个ID。</div>';
 }
 function cvs(o){return o.img?' style="background-size:cover;background-position:center;background-image:linear-gradient(180deg,rgba(0,0,0,.05) 40%,rgba(0,0,0,.65)),url(\''+esc(o.img)+'\')"':""}
 function av(m,c){return'<div class="av"'+(m.avatar?' style="background:url(\''+esc(m.avatar)+'\') center/cover"':"")+'>'+(m.avatar?"":esc(c.charAt(0)||"?"))+'</div>'}
@@ -233,18 +237,22 @@ function upImg(f,max,q,cb){var u=URL.createObjectURL(f),im=new Image();im.onload
  im.onerror=function(){alert("图片读取失败")};im.src=u}
 function lossT(v){return v==null||v===""?"-":typeof v==="number"?v+"K":esc(v)}
 function lv(v){if(typeof v==="number")return v*1e3;var s=String(v).trim().toUpperCase(),n=parseFloat(s)||0;return /M$/.test(s)?n*1e6:/K$/.test(s)?n*1e3:/W$/.test(s)?n*1e4:n}
+function badges(m){return(m.title?'<span class="tt">'+esc(m.title)+'</span>':"")+(m.plat?'<span class="tg">'+esc(m.plat)+'</span>':"")}
+function opsA(m){return String(m.ops||"").split(/[,，、;；\s]+/).filter(Boolean)}
+function opsL(m){var a=opsA(m);return a.length?'<div class="sm">常玩：'+esc(a.join("、"))+'</div>':""}
 function dstr(s){return s?String(s).slice(5):"未更新"}
 function today(){return new Date(Date.now()+288e5).toISOString().slice(0,10)}
 function renderPlayer(i){var m=S.members[i],nm=String(m.id),c=nm.indexOf("丨")>-1?nm.split("丨").pop():nm,sh=m.shots||[];
- $("pdetail").innerHTML='<div class="pg"><a class="bk" href="#rank">‹ 返回</a><div class="hd">'+av(m,c)+'<div style="flex:1;min-width:0"><b style="font-size:18px">'+esc(nm)+'</b><div class="sm">更新于 '+dstr(m.updated)+'</div></div><button class="btn cp" data-cp="'+esc(nm)+'">复制ID</button></div><div class="box"><h3>战绩</h3><div class="st3 num"><div><b>'+f1(m.kdN)+'|'+f1(m.kdC)+'|'+f1(m.kdT)+'</b><span>KD</span></div><div><b>'+lossT(m.loss)+'</b><span>战损比</span></div><div><b>'+f1(m.evac)+'%</b><span>撤离率</span></div></div></div><div class="box"><h3>战绩截图</h3>'+(sh.length?'<div class="shots">'+sh.map(function(u){return'<img src="'+esc(u)+'" data-lb="'+esc(u)+'" alt="战绩截图" loading="lazy">'}).join("")+'</div>':'<div class="sm">还没有上传截图。</div>')+'</div></div>'}
+ $("pdetail").innerHTML='<div class="pg"><a class="bk" href="#rank">‹ 返回</a><div class="hd">'+av(m,c)+'<div style="flex:1;min-width:0"><b style="font-size:18px">'+esc(nm)+'</b>'+badges(m)+'<div class="sm">更新于 '+dstr(m.updated)+'</div></div><button class="btn cp" data-cp="'+esc(nm)+'">复制ID</button></div><div class="box"><h3>战绩</h3><div class="st3 num"><div><b>'+f1(m.kdN)+'|'+f1(m.kdC)+'|'+f1(m.kdT)+'</b><span>KD</span></div><div><b>'+lossT(m.loss)+'</b><span>战损比</span></div><div><b>'+f1(m.evac)+'%</b><span>撤离率</span></div></div></div>'+(opsA(m).length?'<div class="box"><h3>常玩干员</h3><div class="chipl">'+opsA(m).map(function(o){return'<span class="tg">'+esc(o)+'</span>'}).join("")+'</div></div>':"")+'<div class="box"><h3>战绩截图</h3>'+(sh.length?'<div class="shots">'+sh.map(function(u){return'<img src="'+esc(u)+'" data-lb="'+esc(u)+'" alt="战绩截图" loading="lazy">'}).join("")+'</div>':'<div class="sm">还没有上传截图。</div>')+'</div></div>'}
 function renderDetail(i){var o=S.orders[i],on=o.status==="on";
  var lines=String(o.rules||"").split("\n").filter(Boolean).map(function(l){var e=esc(l);if(/^[一二三四五]、/.test(l))return'<p class="rh">'+e+'</p>';if(l.charAt(0)==="•")return'<p class="rb">'+e+'</p>';return'<p>'+e.replace(/^([^：]{1,12})：/,'<b>$1：</b>')+'</p>'}).join("");
  $("detail").innerHTML='<div class="pg"><a class="bk" href="#orders">‹ 返回</a><div class="cv c'+(i%4)+' big"'+cvs(o)+'>'+(o.tag?'<span>'+esc(o.tag)+'</span>':"")+'<b>'+esc(o.title)+'</b></div><div class="box"><div class="pp"><em style="font-size:24px">'+yen(o.price)+'</em>'+(o.old?'<s>'+yen(o.old)+'</s>':"")+'</div><div class="sm" style="margin-top:4px">'+esc(o.desc)+'</div></div><div class="box rl"><h3>单子规则</h3>'+(lines||'<div class="sm">暂无</div>')+'</div><div class="box sm">本站不支持在线支付。点下面的按钮加客服微信，报上单子名称即可。</div><div class="dock"><button class="btn pri" '+(on?'data-o="'+i+'">加客服下单':'disabled>暂不接')+'</button></div></div>'}
 function openDlg(h,b,wx){$("dh").textContent=h;$("db").textContent=b;$("wx").textContent=wx?S.settings.wechat:"";var q=$("qr");if(wx&&S.settings.qr){q.src=S.settings.qr;q.style.display="block"}else q.style.display="none";$("wx").style.display=wx?"":"none";$("cp").style.display=wx?"":"none";$("cp").textContent="复制微信号";$("dlg").showModal()}
 document.addEventListener("click",function(e){
- var t=e.target.closest("[data-s],[data-t],[data-o],[data-act],[data-d],[data-cp],[data-p],[data-lb],#lb,#lbi,#cl,#cp,#sbtn");if(!t)return;
+ var t=e.target.closest("[data-s],[data-t],[data-o],[data-act],[data-d],[data-cp],[data-p],[data-pf],[data-lb],#lb,#lbi,#cl,#cp,#sbtn");if(!t)return;
  if(t.dataset.s){if(sortK===t.dataset.s)sortD=-sortD;else{sortK=t.dataset.s;sortD=sortK==="id"?1:-1}render()}
  else if(t.dataset.t!==undefined){tagF=t.dataset.t;render()}
+ else if(t.dataset.pf!==undefined){platF=t.dataset.pf;render()}
  else if(t.dataset.p!==undefined){location.hash="player-"+t.dataset.p}
  else if(t.dataset.lb!==undefined){$("lbi").src=t.dataset.lb;$("lb").showModal()}
  else if(t.id==="lb"||t.id==="lbi"){$("lb").close()}
@@ -259,11 +267,11 @@ document.addEventListener("click",function(e){
 });
 $("q").addEventListener("input",render);$("mq").addEventListener("input",render);
 
-var MF=[["id","游戏ID","text"],["kdN","普通KD","number"],["kdC","机密KD","number"],["kdT","绝密KD","number"],["loss","战损比（直接填，如 123.4K / 1.2M）","text"],["evac","撤离率（%）","number"],["updated","更新时间","date"]];
+var MF=[["id","游戏ID","text"],["title","头衔","text"],["kdN","普通KD","number"],["kdC","机密KD","number"],["kdT","绝密KD","number"],["loss","战损比（直接填，如 123.4K / 1.2M）","text"],["evac","撤离率（%）","number"],["updated","更新时间","date"],["ops","常玩干员（逗号隔开）","text"]];
 function renderAdm(){
  var st=S.settings;
  $("a-set").innerHTML='<div class="card">'+[["slogan","标语"],["notice","横幅公告"],["rules","下单须知"],["wechat","客服微信号"],["about","关于"]].map(function(k){return'<label class="w2">'+k[1]+'<input data-g="settings" data-f="'+k[0]+'" value="'+esc(st[k[0]])+'"></label>'}).join("")+'</div>';
- $("a-mem").innerHTML=S.members.map(function(m,i){return'<div class="card">'+MF.map(function(f){return'<label>'+f[1]+'<input data-g="members" data-i="'+i+'" data-f="'+f[0]+'" type="'+f[2]+'" step="0.1" value="'+esc(m[f[0]])+'"></label>'}).join("")+'<label class="w2">战绩截图（可多选，最多 8 张）<input type="file" accept="image/*" multiple data-shots="'+i+'"></label><div class="w2">'+(m.shots||[]).map(function(u,k){return'<span class="th"><img src="'+esc(u)+'" alt=""><button class="btn" data-shotdel="'+i+':'+k+'" aria-label="删除">×</button></span>'}).join("")+'</div><label class="w2">头像<input type="file" accept="image/*" data-img="members" data-i="'+i+'"></label>'+(m.avatar?'<button class="btn" data-imgdel="members:'+i+'">删除头像</button>':"")+'<button class="btn" data-del="members" data-i="'+i+'">删除</button></div>'}).join("");
+ $("a-mem").innerHTML=S.members.map(function(m,i){return'<div class="card">'+MF.map(function(f){return'<label>'+f[1]+'<input data-g="members" data-i="'+i+'" data-f="'+f[0]+'" type="'+f[2]+'" step="0.1" value="'+esc(m[f[0]])+'"></label>'}).join("")+'<label>端游/手游<select data-g="members" data-i="'+i+'" data-f="plat">'+["","端游","手游","双端"].map(function(p){return'<option value="'+p+'"'+(m.plat===p?' selected':'')+'>'+(p||"未填")+'</option>'}).join("")+'</select></label><label class="w2">战绩截图（可多选，最多 8 张）<input type="file" accept="image/*" multiple data-shots="'+i+'"></label><div class="w2">'+(m.shots||[]).map(function(u,k){return'<span class="th"><img src="'+esc(u)+'" alt=""><button class="btn" data-shotdel="'+i+':'+k+'" aria-label="删除">×</button></span>'}).join("")+'</div><label class="w2">头像<input type="file" accept="image/*" data-img="members" data-i="'+i+'"></label>'+(m.avatar?'<button class="btn" data-imgdel="members:'+i+'">删除头像</button>':"")+'<button class="btn" data-del="members" data-i="'+i+'">删除</button></div>'}).join("");
  $("a-ord").innerHTML=S.orders.map(function(o,i){return'<div class="card">'+[["title","名称"],["tag","标签"],["price","价格（数字或文字）"],["old","原价（可空）"]].map(function(f){return'<label>'+f[1]+'<input data-g="orders" data-i="'+i+'" data-f="'+f[0]+'" value="'+esc(o[f[0]])+'"></label>'}).join("")+'<label>状态<select data-g="orders" data-i="'+i+'" data-f="status"><option value="on"'+(o.status==="on"?" selected":"")+'>接单中</option><option value="off"'+(o.status!=="on"?" selected":"")+'>暂不接</option></select></label><label class="w2">说明<input data-g="orders" data-i="'+i+'" data-f="desc" value="'+esc(o.desc)+'"></label><label class="w2">封面图<input type="file" accept="image/*" data-img="orders" data-i="'+i+'"></label>'+(o.img?'<button class="btn" data-imgdel="orders:'+i+'">删除封面</button>':"")+'<label class="w2">规则（弹窗里显示）<textarea data-g="orders" data-i="'+i+'" data-f="rules">'+esc(o.rules)+'</textarea></label><button class="btn" data-del="orders" data-i="'+i+'">删除</button></div>'}).join("");
  $("json").value=JSON.stringify(S,null,1);
 }
