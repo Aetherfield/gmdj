@@ -60,6 +60,7 @@ body[data-v="order"] #detail{display:block}
 .dock .btn{width:100%;padding:12px;font-size:16px}
 .pc{cursor:pointer}
 .rh{font-weight:700;margin-top:16px!important}
+.btn.cp{padding:4px 10px;font-size:13px;flex:none}
 #lg{display:none}body.api:not(.in) #lg{display:grid}body.api:not(.in) #edit{display:none}#sv{display:none}body.in #sv{display:flex;align-items:center;gap:10px}.rb{padding-left:14px;margin:3px 0!important}
 footer{margin-top:24px;color:var(--mut);font-size:12px;text-align:center}
 .tb{position:fixed;z-index:20;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:520px;display:flex;align-items:flex-end;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -194,7 +195,7 @@ function qi(n,label,color,attr){var inner='<span class="ic" style="background:'+
 
 function cards(list){
  return list.length?list.map(function(x){var o=x.o,i=x.i,on=o.status==="on";
-  return'<div class="pc" data-d="'+i+'"><div class="cv c'+(i%4)+'">'+(o.tag?'<span>'+esc(o.tag)+'</span>':"")+'<b>'+esc(o.title)+'</b></div><div class="pb"><div class="pd">'+esc(o.desc)+'</div><div class="pp"><em>'+yen(o.price)+'</em>'+(o.old?'<s>'+yen(o.old)+'</s>':"")+'</div><button class="btn" '+(on?'data-d="'+i+'">查看详情':'disabled>暂不接')+'</button></div></div>'}).join(""):'<div class="empty" style="grid-column:1/-1">没有找到单子。</div>';
+  return'<div class="pc" data-d="'+i+'"><div class="cv c'+(i%4)+'"'+cvs(o)+'>'+(o.tag?'<span>'+esc(o.tag)+'</span>':"")+'<b>'+esc(o.title)+'</b></div><div class="pb"><div class="pd">'+esc(o.desc)+'</div><div class="pp"><em>'+yen(o.price)+'</em>'+(o.old?'<s>'+yen(o.old)+'</s>':"")+'</div><button class="btn" '+(on?'data-d="'+i+'">查看详情':'disabled>暂不接')+'</button></div></div>'}).join(""):'<div class="empty" style="grid-column:1/-1">没有找到单子。</div>';
 }
 function render(){
  $("notice").textContent=S.settings.notice;$("slogan").textContent=S.settings.slogan;$("about").textContent=S.settings.about;
@@ -212,22 +213,31 @@ function render(){
   if(sortK==="id")return sortD*String(a.id).localeCompare(String(b.id),"zh");
   return sortD*((parseFloat(a[sortK])||0)-(parseFloat(b[sortK])||0))});
  $("ml").innerHTML=rows.length?rows.map(function(m){var nm=String(m.id),c=nm.indexOf("丨")>-1?nm.split("丨").pop():nm;
-  return'<div class="mc"><div class="av">'+esc(c.charAt(0)||"?")+'</div><div><div class="nm">'+esc(nm)+'</div><div class="kd num">KD '+f1(m.kdN)+'|'+f1(m.kdC)+'|'+f1(m.kdT)+'</div><div class="sm num">战损比 '+f1(m.loss)+'K　撤离率 '+f1(m.evac)+'%</div></div></div>'}).join(""):'<div class="empty">没有找到这个ID。</div>';
+  return'<div class="mc">'+av(m,c)+'<div style="flex:1;min-width:0"><div class="nm">'+esc(nm)+'</div><div class="kd num">KD '+f1(m.kdN)+'|'+f1(m.kdC)+'|'+f1(m.kdT)+'</div><div class="sm num">战损比 '+f1(m.loss)+'K　撤离率 '+f1(m.evac)+'%</div></div><button class="btn cp" data-cp="'+esc(nm)+'">复制ID</button></div>'}).join(""):'<div class="empty">没有找到这个ID。</div>';
 }
+function cvs(o){return o.img?' style="background-size:cover;background-position:center;background-image:linear-gradient(180deg,rgba(0,0,0,.05) 40%,rgba(0,0,0,.65)),url(\''+esc(o.img)+'\')"':""}
+function av(m,c){return'<div class="av"'+(m.avatar?' style="background:url(\''+esc(m.avatar)+'\') center/cover"':"")+'>'+(m.avatar?"":esc(c.charAt(0)||"?"))+'</div>'}
+function cp(s,b){var o=b.textContent,done=function(ok){b.textContent=ok?"已复制":"复制失败";setTimeout(function(){b.textContent=o},1200)};
+ function fb(){try{var a=document.createElement("textarea");a.value=s;a.style.cssText="position:fixed;opacity:0";document.body.appendChild(a);a.select();var ok=document.execCommand("copy");document.body.removeChild(a);done(ok)}catch(e){done(false)}}
+ if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(s).then(function(){done(true)},fb);else fb()}
+function upImg(f,max,q,cb){var u=URL.createObjectURL(f),im=new Image();im.onload=function(){var s=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement("canvas"),x;c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
+ if(API&&PW){c.toBlob(function(b){fetch("/api/img",{method:"POST",headers:{"Authorization":"Bearer "+PW,"Content-Type":"image/jpeg"},body:b}).then(function(r){if(!r.ok)throw r.status;return r.json()}).then(function(j){cb(j.url)}).catch(function(e){alert("上传失败（"+e+"）")})},"image/jpeg",q)}else cb(c.toDataURL("image/jpeg",q))};
+ im.onerror=function(){alert("图片读取失败")};im.src=u}
 function renderDetail(i){var o=S.orders[i],on=o.status==="on";
  var lines=String(o.rules||"").split("\n").filter(Boolean).map(function(l){var e=esc(l);if(/^[一二三四五]、/.test(l))return'<p class="rh">'+e+'</p>';if(l.charAt(0)==="•")return'<p class="rb">'+e+'</p>';return'<p>'+e.replace(/^([^：]{1,12})：/,'<b>$1：</b>')+'</p>'}).join("");
- $("detail").innerHTML='<div class="pg"><a class="bk" href="#orders">‹ 返回</a><div class="cv c'+(i%4)+' big">'+(o.tag?'<span>'+esc(o.tag)+'</span>':"")+'<b>'+esc(o.title)+'</b></div><div class="box"><div class="pp"><em style="font-size:24px">'+yen(o.price)+'</em>'+(o.old?'<s>'+yen(o.old)+'</s>':"")+'</div><div class="sm" style="margin-top:4px">'+esc(o.desc)+'</div></div><div class="box rl"><h3>单子规则</h3>'+(lines||'<div class="sm">暂无</div>')+'</div><div class="box sm">本站不支持在线支付。点下面的按钮加客服微信，报上单子名称即可。</div><div class="dock"><button class="btn pri" '+(on?'data-o="'+i+'">加客服下单':'disabled>暂不接')+'</button></div></div>'}
+ $("detail").innerHTML='<div class="pg"><a class="bk" href="#orders">‹ 返回</a><div class="cv c'+(i%4)+' big"'+cvs(o)+'>'+(o.tag?'<span>'+esc(o.tag)+'</span>':"")+'<b>'+esc(o.title)+'</b></div><div class="box"><div class="pp"><em style="font-size:24px">'+yen(o.price)+'</em>'+(o.old?'<s>'+yen(o.old)+'</s>':"")+'</div><div class="sm" style="margin-top:4px">'+esc(o.desc)+'</div></div><div class="box rl"><h3>单子规则</h3>'+(lines||'<div class="sm">暂无</div>')+'</div><div class="box sm">本站不支持在线支付。点下面的按钮加客服微信，报上单子名称即可。</div><div class="dock"><button class="btn pri" '+(on?'data-o="'+i+'">加客服下单':'disabled>暂不接')+'</button></div></div>'}
 function openDlg(h,b,wx){$("dh").textContent=h;$("db").textContent=b;$("wx").textContent=wx?S.settings.wechat:"";var q=$("qr");if(wx&&S.settings.qr){q.src=S.settings.qr;q.style.display="block"}else q.style.display="none";$("wx").style.display=wx?"":"none";$("cp").style.display=wx?"":"none";$("cp").textContent="复制微信号";$("dlg").showModal()}
 document.addEventListener("click",function(e){
- var t=e.target.closest("[data-s],[data-t],[data-o],[data-act],[data-d],#cl,#cp,#sbtn");if(!t)return;
+ var t=e.target.closest("[data-s],[data-t],[data-o],[data-act],[data-d],[data-cp],#cl,#cp,#sbtn");if(!t)return;
  if(t.dataset.s){if(sortK===t.dataset.s)sortD=-sortD;else{sortK=t.dataset.s;sortD=sortK==="id"?1:-1}render()}
  else if(t.dataset.t!==undefined){tagF=t.dataset.t;render()}
+ else if(t.dataset.cp!==undefined){cp(t.dataset.cp,t)}
  else if(t.dataset.d!==undefined){location.hash="order-"+t.dataset.d}
  else if(t.dataset.o!==undefined){var o=S.orders[+t.dataset.o];openDlg("加客服微信下单",o.title+"\n"+(/^\d/.test(o.price)?o.price+" 元":o.price)+"\n本站不支持在线支付，加客服后报上单子名称即可。",true)}
  else if(t.dataset.act==="wx")openDlg("联系客服","本站不支持在线支付，加客服微信沟通。",true);
  else if(t.dataset.act==="rules")openDlg("下单须知",S.settings.rules,false);
  else if(t.id==="cl")$("dlg").close();
- else if(t.id==="cp"){try{navigator.clipboard.writeText(S.settings.wechat).then(function(){t.textContent="已复制"},function(){t.textContent="请手动复制"})}catch(x){t.textContent="请手动复制"}}
+ else if(t.id==="cp"){cp(S.settings.wechat,t)}
  else if(t.id==="sbtn")render();
 });
 $("q").addEventListener("input",render);$("mq").addEventListener("input",render);
@@ -236,8 +246,8 @@ var MF=[["id","游戏ID","text"],["kdN","普通KD","number"],["kdC","机密KD","
 function renderAdm(){
  var st=S.settings;
  $("a-set").innerHTML='<div class="card">'+[["slogan","标语"],["notice","横幅公告"],["rules","下单须知"],["wechat","客服微信号"],["about","关于"]].map(function(k){return'<label class="w2">'+k[1]+'<input data-g="settings" data-f="'+k[0]+'" value="'+esc(st[k[0]])+'"></label>'}).join("")+'</div>';
- $("a-mem").innerHTML=S.members.map(function(m,i){return'<div class="card">'+MF.map(function(f){return'<label>'+f[1]+'<input data-g="members" data-i="'+i+'" data-f="'+f[0]+'" type="'+f[2]+'" step="0.1" value="'+esc(m[f[0]])+'"></label>'}).join("")+'<button class="btn" data-del="members" data-i="'+i+'">删除</button></div>'}).join("");
- $("a-ord").innerHTML=S.orders.map(function(o,i){return'<div class="card">'+[["title","名称"],["tag","标签"],["price","价格（数字或文字）"],["old","原价（可空）"]].map(function(f){return'<label>'+f[1]+'<input data-g="orders" data-i="'+i+'" data-f="'+f[0]+'" value="'+esc(o[f[0]])+'"></label>'}).join("")+'<label>状态<select data-g="orders" data-i="'+i+'" data-f="status"><option value="on"'+(o.status==="on"?" selected":"")+'>接单中</option><option value="off"'+(o.status!=="on"?" selected":"")+'>暂不接</option></select></label><label class="w2">说明<input data-g="orders" data-i="'+i+'" data-f="desc" value="'+esc(o.desc)+'"></label><label class="w2">规则（弹窗里显示）<textarea data-g="orders" data-i="'+i+'" data-f="rules">'+esc(o.rules)+'</textarea></label><button class="btn" data-del="orders" data-i="'+i+'">删除</button></div>'}).join("");
+ $("a-mem").innerHTML=S.members.map(function(m,i){return'<div class="card">'+MF.map(function(f){return'<label>'+f[1]+'<input data-g="members" data-i="'+i+'" data-f="'+f[0]+'" type="'+f[2]+'" step="0.1" value="'+esc(m[f[0]])+'"></label>'}).join("")+'<label class="w2">头像<input type="file" accept="image/*" data-img="members" data-i="'+i+'"></label>'+(m.avatar?'<button class="btn" data-imgdel="members:'+i+'">删除头像</button>':"")+'<button class="btn" data-del="members" data-i="'+i+'">删除</button></div>'}).join("");
+ $("a-ord").innerHTML=S.orders.map(function(o,i){return'<div class="card">'+[["title","名称"],["tag","标签"],["price","价格（数字或文字）"],["old","原价（可空）"]].map(function(f){return'<label>'+f[1]+'<input data-g="orders" data-i="'+i+'" data-f="'+f[0]+'" value="'+esc(o[f[0]])+'"></label>'}).join("")+'<label>状态<select data-g="orders" data-i="'+i+'" data-f="status"><option value="on"'+(o.status==="on"?" selected":"")+'>接单中</option><option value="off"'+(o.status!=="on"?" selected":"")+'>暂不接</option></select></label><label class="w2">说明<input data-g="orders" data-i="'+i+'" data-f="desc" value="'+esc(o.desc)+'"></label><label class="w2">封面图<input type="file" accept="image/*" data-img="orders" data-i="'+i+'"></label>'+(o.img?'<button class="btn" data-imgdel="orders:'+i+'">删除封面</button>':"")+'<label class="w2">规则（弹窗里显示）<textarea data-g="orders" data-i="'+i+'" data-f="rules">'+esc(o.rules)+'</textarea></label><button class="btn" data-del="orders" data-i="'+i+'">删除</button></div>'}).join("");
  $("json").value=JSON.stringify(S,null,1);
 }
 function onEdit(e){var t=e.target,g=t.dataset.g;if(!g)return;
@@ -248,6 +258,7 @@ $("admin").addEventListener("input",onEdit);$("admin").addEventListener("change"
 $("admin").addEventListener("click",function(e){var t=e.target;
  if(t.id==="lgb"){PW=$("pw").value;call("POST").then(function(r){if(r.ok){document.body.classList.add("in");$("lgm").textContent="";renderAdm();qrp()}else $("lgm").textContent=r.status===401?"密码不对":"登录失败（"+r.status+"）"}).catch(function(){$("lgm").textContent="网络错误"})}
  if(t.id==="svb"){$("svm").textContent="保存中…";call("PUT",S).then(function(r){$("svm").textContent=r.ok?"已保存到线上":(r.status===401?"密码失效，请重新登录":"保存失败（"+r.status+"）")}).catch(function(){$("svm").textContent="网络错误"})}
+ if(t.dataset.imgdel){var pr=t.dataset.imgdel.split(":");S[pr[0]][+pr[1]][pr[0]==="orders"?"img":"avatar"]="";save();renderAdm();render()}
  if(t.dataset.qrdel){S.settings.qr="";save();qrp();render()}
  if(t.dataset.del){S[t.dataset.del].splice(+t.dataset.i,1);save();renderAdm();render()}
  if(t.id==="add-mem"){S.members.push({id:"棍母丨新成员",kdN:0,kdC:0,kdT:0,loss:0,evac:0});save();renderAdm();render()}
@@ -257,6 +268,7 @@ $("admin").addEventListener("click",function(e){var t=e.target;
  if(t.id==="imp"){try{var d=JSON.parse($("json").value);if(!d.settings||!Array.isArray(d.members)||!Array.isArray(d.orders))throw 0;S=d;save();renderAdm();render();$("jmsg").textContent="导入成功。"}catch(x){$("jmsg").textContent="导入失败：需要包含 settings、members、orders 三项的 JSON。"}}
 });
 function call(m,b){return fetch("/api/data",{method:m,headers:{"Authorization":"Bearer "+PW,"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined})}
+$("admin").addEventListener("change",function(e){var t=e.target,g=t.dataset.img;if(!g||!t.files[0])return;var i=+t.dataset.i,o=g==="orders";upImg(t.files[0],o?640:160,o?.78:.85,function(u){S[g][i][o?"img":"avatar"]=u;save();renderAdm();render()})});
 function qrp(){var p=$("qrp"),q=S.settings.qr;p.style.display=q?"block":"none";if(q)p.src=q}
 $("admin").addEventListener("change",function(e){if(e.target.id!=="qrf")return;var f=e.target.files[0];if(!f)return;var u=URL.createObjectURL(f),im=new Image();im.onload=function(){var s=Math.min(1,480/Math.max(im.width,im.height)),c=document.createElement("canvas"),x;c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);S.settings.qr=c.toDataURL("image/jpeg",.9);URL.revokeObjectURL(u);save();qrp();render()};im.onerror=function(){alert("图片读取失败")};im.src=u});
 function route(){var h=location.hash.slice(1);var m=/^order-(\d+)$/.exec(h),th;if(m&&S.orders[+m[1]]){renderDetail(+m[1]);th="orders";h="order"}else{if(["home","orders","rank","me","admin"].indexOf(h)<0)h="home";th=h}var a=h==="admin";document.body.dataset.v=h;document.body.classList.toggle("adm",a);
