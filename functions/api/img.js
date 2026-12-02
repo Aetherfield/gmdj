@@ -1,5 +1,5 @@
 // POST /api/img  上传图片（支持登录 Session 或管理员口令），返回 {url:"/api/img/<id>"}
-import { getSessionUser, hasPerm } from "./_lib/rbac.js";
+import { getSessionUser, hasPerm } from "../_lib/rbac.js";
 
 const H = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const sha = async (buf) => new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
