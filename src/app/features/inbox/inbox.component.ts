@@ -87,7 +87,7 @@ const GROUP_LABELS: Record<Role, string> = {
                     }
                     @for (p of t.participants.slice(0, 4); track $index) {
                       @if (p.role_group) {
-                        <span class="pm-tag grp">@{{ groupLabel(p.role_group) }}</span>
+                        <span class="pm-tag grp">{{ '@' + groupLabel(p.role_group) }}</span>
                       } @else if (p.display_name) {
                         <span class="pm-tag usr">{{ p.display_name }}</span>
                       }
@@ -115,7 +115,8 @@ const GROUP_LABELS: Record<Role, string> = {
         <section class="pm-main">
           @if (loadingThread()) {
             <div class="empty">正在打开讨论串…</div>
-          } @else if (activeThread(); as th) {
+          } @else {
+            @if (activeThread(); as th) {
             <div class="pm-thread-head">
               <div class="row" style="justify-content:space-between;align-items:flex-start">
                 <div style="min-width:0">
@@ -145,7 +146,7 @@ const GROUP_LABELS: Record<Role, string> = {
                 @for (p of th.participants; track $index) {
                   @if (p.role_group) {
                     <span class="pm-tag grp">
-                      @{{ groupLabel(p.role_group) }}
+                      {{ '@' + groupLabel(p.role_group) }}
                       @if (canManageThread(th)) {
                         <button
                           type="button"
@@ -256,12 +257,13 @@ const GROUP_LABELS: Record<Role, string> = {
             } @else {
               <div class="empty" style="padding:14px">该讨论串已关闭，无法继续回复。</div>
             }
-          } @else {
-            <div class="empty pm-placeholder">
-              <p style="margin:0 0 8px;font-size:15px;color:var(--ink)">选择左侧讨论串查看与回复</p>
-              <p class="sm" style="margin:0 0 14px">支持一封站内信同时抄送多位用户与多个用户组，所有参与者可自由盖楼回复</p>
-              <button type="button" class="btn pri" (click)="openCompose()">+ 发起新站内信</button>
-            </div>
+            } @else {
+              <div class="empty pm-placeholder">
+                <p style="margin:0 0 8px;font-size:15px;color:var(--ink)">选择左侧讨论串查看与回复</p>
+                <p class="sm" style="margin:0 0 14px">支持一封站内信同时抄送多位用户与多个用户组，所有参与者可自由盖楼回复</p>
+                <button type="button" class="btn pri" (click)="openCompose()">+ 发起新站内信</button>
+              </div>
+            }
           }
         </section>
       </div>
@@ -282,7 +284,7 @@ const GROUP_LABELS: Record<Role, string> = {
                   [class.on]="selectedGroups().includes(g)"
                   (click)="toggleComposeGroup(g)"
                 >
-                  @{{ groupLabel(g) }}
+                  {{ '@' + groupLabel(g) }}
                 </button>
               }
             </div>
