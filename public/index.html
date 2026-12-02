@@ -298,7 +298,7 @@ function api(path,opt){
   h["Content-Type"]="application/json";
   opt.body=JSON.stringify(opt.body);
  }
- return fetch(path,Object.assign({credentials:"same-origin"},opt,{headers:h})).then(function(r){
+return fetch(path,Object.assign({credentials:"same-origin",cache:"no-store"},opt,{headers:h})).then(function(r){
   return r.text().then(function(t){
    var d={};try{d=JSON.parse(t||"{}")}catch(e){}
    if(!r.ok)throw Object.assign(new Error(d.error||("请求失败（"+r.status+"）")),{status:r.status,data:d});
@@ -731,6 +731,7 @@ function bootstrap(){
   render();route();
  }).catch(function(){render();route()});
 }
+render();route();
 bootstrap();
 })();
 </script>
