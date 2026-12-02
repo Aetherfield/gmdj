@@ -1,11 +1,13 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AppStoreService } from './core/services/app-store.service';
+import { ThemeService } from './core/services/theme.service';
 import { NavBarComponent } from './shared/components/nav-bar.component';
 import { ContactDialogComponent } from './shared/components/contact-dialog.component';
 import { LightboxComponent } from './shared/components/lightbox.component';
 import { AscendDialogComponent } from './shared/components/ascend-dialog.component';
 import { ToastTipComponent } from './shared/components/toast-tip.component';
+import { ToastBannerComponent } from './shared/components/toast-banner.component';
 
 @Component({
   selector: 'app-root',
@@ -17,12 +19,14 @@ import { ToastTipComponent } from './shared/components/toast-tip.component';
     LightboxComponent,
     AscendDialogComponent,
     ToastTipComponent,
+    ToastBannerComponent,
   ],
   template: `
     <div class="app">
       <router-outlet />
       <app-nav-bar />
     </div>
+    <app-toast-banner />
     <app-toast-tip />
     <app-lightbox />
     <app-contact-dialog />
@@ -31,8 +35,9 @@ import { ToastTipComponent } from './shared/components/toast-tip.component';
 })
 export class AppComponent implements OnInit {
   private readonly store = inject(AppStoreService);
+  private readonly _theme = inject(ThemeService);
 
   ngOnInit(): void {
-    this.store.bootstrap();
+    this.store.ensureBootstrapped();
   }
 }
