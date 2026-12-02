@@ -1,10 +1,10 @@
-import { json, err } from "../_lib/http.js";
+import { json } from "../_lib/http.js";
 import { getSessionUser } from "../_lib/rbac.js";
 import { ensureMigratedFromKv, DEFAULT_SETTINGS } from "../_lib/migrate.js";
+import { countUnreadThreads } from "../_lib/messages-schema.js";
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB) {
-    // 尚未绑定 D1 时，尝试回退读取 KV 以便平滑过渡
     let legacy = null;
     if (env.GMDJ) {
       try {
@@ -69,17 +69,14 @@ export async function onRequestGet({ request, env }) {
 
   let unread = 0;
   let myMemberId = null;
-  if (user && user.id > 0) {
-    const [uRow, mRow] = await Promise.all([
-      env.DB.prepare(
-        `SELECT COUNT(*) AS c FROM messages
-         WHERE is_read = 0 AND (recipient_user_id = ? OR (recipient_user_id IS NULL AND recipient_role = ?))`
-      )
-        .bind(user.id, user.role)
-        .first(),
-      env.DB.prepare(`SELECT id FROM members WHERE user_id = ? AND is_active = 1`).bind(user.id).first(),
+  if (user) {
+    const [uCnt, mRow] = await Promise.all([
+      countUnreadThreads(env.DB, user),
+      user.id > 0
+        ? env.DB.prepare(`SELECT id FROM members WHERE user_id = ? AND is_active = 1`).bind(user.id).first()
+        : Promise.resolve(null),
     ]);
-    unread = uRow ? uRow.c : 0;
+    unread = uCnt;
     myMemberId = mRow ? mRow.id : null;
   }
 

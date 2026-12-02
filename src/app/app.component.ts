@@ -6,6 +6,7 @@ import { NavBarComponent } from './shared/components/nav-bar.component';
 import { ContactDialogComponent } from './shared/components/contact-dialog.component';
 import { LightboxComponent } from './shared/components/lightbox.component';
 import { AscendDialogComponent } from './shared/components/ascend-dialog.component';
+import { ConfirmDialogComponent } from './shared/components/confirm-dialog.component';
 import { ToastTipComponent } from './shared/components/toast-tip.component';
 import { ToastBannerComponent } from './shared/components/toast-banner.component';
 
@@ -18,6 +19,7 @@ import { ToastBannerComponent } from './shared/components/toast-banner.component
     ContactDialogComponent,
     LightboxComponent,
     AscendDialogComponent,
+    ConfirmDialogComponent,
     ToastTipComponent,
     ToastBannerComponent,
   ],
@@ -31,6 +33,7 @@ import { ToastBannerComponent } from './shared/components/toast-banner.component
     <app-lightbox />
     <app-contact-dialog />
     <app-ascend-dialog />
+    <app-confirm-dialog />
   `,
 })
 export class AppComponent implements OnInit {

@@ -152,3 +152,44 @@ export interface BootstrapResponse {
   packages: PackageItem[];
   members: Member[];
 }
+
+export interface DirectoryUser {
+  id: number;
+  display_name: string;
+  role: Role;
+}
+
+export interface MessageParticipant {
+  user_id: number | null;
+  display_name: string | null;
+  user_role: Role | null;
+  role_group: Role | null;
+}
+
+export interface MessageThread {
+  id: number;
+  title: string;
+  creator_user_id: number | null;
+  creator_name: string;
+  order_id: number | null;
+  order_code?: string | null;
+  status: 'open' | 'closed';
+  post_count: number;
+  last_post_at: string;
+  created_at: string;
+  updated_at: string;
+  unread_count: number;
+  last_post_body?: string | null;
+  last_post_author?: string | null;
+  participants: MessageParticipant[];
+}
+
+export interface MessagePost {
+  id: number;
+  thread_id: number;
+  author_user_id: number | null;
+  author_name: string;
+  author_role: string;
+  body: string;
+  created_at: string;
+}
