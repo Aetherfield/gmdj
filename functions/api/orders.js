@@ -1,0 +1,222 @@
+import { json, err, readJson } from "../_lib/http.js";
+import { getSessionUser, hasPerm, writeAuditLog } from "../_lib/rbac.js";
+import { randomOrderCode } from "../_lib/crypto.js";
+import { ORDER_STATUSES, PAY_STATUSES, normalizeBilibiliUrl, cleanImgUrl, nowIso } from "../_lib/validate.js";
+
+export async function onRequestGet({ request, env }) {
+  if (!env.DB) return err("未绑定 D1 数据库", 500);
+  const user = await getSessionUser(request, env);
+  if (!user) return err("请先登录", 401);
+
+  const url = new URL(request.url);
+  const orderId = parseInt(url.searchParams.get("id") || "", 10);
+
+  let ordersRes;
+  if (hasPerm(user, "orders:read_all")) {
+    ordersRes = await env.DB.prepare(
+      `SELECT o.*, u.email AS boss_email, u.display_name AS boss_name
+       FROM orders o LEFT JOIN users u ON u.id = o.boss_user_id
+       ORDER BY o.id DESC LIMIT 100`
+    ).all();
+  } else if (hasPerm(user, "orders:read_assigned")) {
+    const m = await env.DB.prepare(`SELECT id FROM members WHERE user_id = ? AND is_active = 1`).bind(user.id).first();
+    if (!m) return json({ orders: [], events: [] });
+    ordersRes = await env.DB.prepare(
+      `SELECT o.*, u.display_name AS boss_name
+       FROM orders o LEFT JOIN users u ON u.id = o.boss_user_id
+       WHERE o.hitter_member_id = ? ORDER BY o.id DESC LIMIT 100`
+    )
+      .bind(m.id)
+      .all();
+  } else {
+    ordersRes = await env.DB.prepare(
+      `SELECT o.* FROM orders o WHERE o.boss_user_id = ? ORDER BY o.id DESC LIMIT 100`
+    )
+      .bind(user.id)
+      .all();
+  }
+
+  const orders = ordersRes.results || [];
+  let events = [];
+  if (orderId && orders.some((o) => o.id === orderId)) {
+    const ev = await env.DB.prepare(`SELECT * FROM order_events WHERE order_id = ? ORDER BY id ASC`).bind(orderId).all();
+    events = ev.results || [];
+  } else if (orders.length > 0 && orders.length <= 30) {
+    const ids = orders.map((o) => o.id);
+    const placeholders = ids.map(() => "?").join(",");
+    const ev = await env.DB.prepare(`SELECT * FROM order_events WHERE order_id IN (${placeholders}) ORDER BY id ASC`)
+      .bind(...ids)
+      .all();
+    events = ev.results || [];
+  }
+
+  return json({ orders, events });
+}
+
+export async function onRequestPost({ request, env }) {
+  if (!env.DB) return err("未绑定 D1 数据库", 500);
+  const user = await getSessionUser(request, env);
+  if (!user) return err("请先登录", 401);
+  if (!hasPerm(user, "orders:create")) return err("无权创建订单", 403);
+
+  let b;
+  try {
+    b = await readJson(request, 16384);
+  } catch (e) {
+    return err(e.message, e.status || 400);
+  }
+
+  const pkgId = parseInt(b.package_id, 10);
+  if (!pkgId) return err("请选择下单套餐", 400);
+  const pkg = await env.DB.prepare(`SELECT * FROM packages WHERE id = ?`).bind(pkgId).first();
+  if (!pkg) return err("套餐不存在", 404);
+  if (pkg.status !== "on" && !hasPerm(user, "orders:manage")) return err("该套餐暂不接单", 400);
+
+  let bossUserId = user.id;
+  if (hasPerm(user, "orders:manage") && b.boss_user_id) {
+    bossUserId = parseInt(b.boss_user_id, 10);
+  }
+  if (!bossUserId || bossUserId <= 0) {
+    return err("请先使用邮箱账号登录后再下单", 400);
+  }
+
+  const orderCode = randomOrderCode();
+  const baseW = parseFloat(b.base_guarantee_w ?? pkg.base_guarantee_w) || 0;
+  const addW = parseFloat(b.bomb_add_w ?? pkg.bomb_add_w) || 0;
+  const now = nowIso();
+  const contact = String(b.boss_contact || "").trim().slice(0, 80);
+  const note = String(b.note || "").trim().slice(0, 300);
+
+  const ins = await env.DB.prepare(
+    `INSERT INTO orders (order_code, package_id, package_title_snap, price_snap, boss_user_id, boss_contact, base_guarantee_w, bomb_add_w, bomb_count, current_guarantee_w, extracted_w, payment_status, status, note, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 'unpaid', 'pending_pay', ?, ?, ?)`
+  )
+    .bind(orderCode, pkg.id, pkg.title, pkg.price, bossUserId, contact, baseW, addW, baseW, note, now, now)
+    .run();
+
+  const orderId = ins.meta.last_row_id;
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO order_events (order_id, actor_user_id, actor_role, actor_name, event_type, summary, created_at)
+       VALUES (?, ?, ?, ?, 'created', ?, ?)`
+    ).bind(orderId, user.id, user.role, user.display_name || user.email, `创建订单 ${orderCode}（${pkg.title}）`, now),
+    env.DB.prepare(
+      `INSERT INTO messages (sender_user_id, sender_name, recipient_role, order_id, title, body, created_at)
+       VALUES (?, ?, 'cs', ?, ?, ?, ?)`
+    ).bind(
+      user.id,
+      user.display_name || user.email,
+      orderId,
+      `新订单待确认：${orderCode}`,
+      `套餐：${pkg.title}（${pkg.price}）\n联系方式：${contact || "站内账号"}\n备注：${note || "无"}`,
+      now
+    ),
+  ]);
+
+  return json({ ok: true, id: orderId, order_code: orderCode }, 201);
+}
+
+export async function onRequestPatch({ request, env }) {
+  if (!env.DB) return err("未绑定 D1 数据库", 500);
+  const user = await getSessionUser(request, env);
+  if (!user) return err("请先登录", 401);
+
+  let b;
+  try {
+    b = await readJson(request, 64000);
+  } catch (e) {
+    return err(e.message, e.status || 400);
+  }
+  const orderId = parseInt(b.id || b.order_id, 10);
+  if (!orderId) return err("缺少订单 ID", 400);
+
+  const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ?`).bind(orderId).first();
+  if (!order) return err("订单不存在", 404);
+
+  const canManage = hasPerm(user, "orders:manage");
+  let isAssignedHitter = false;
+  if (!canManage && hasPerm(user, "orders:event_write")) {
+    const m = await env.DB.prepare(`SELECT id FROM members WHERE user_id = ? AND is_active = 1`).bind(user.id).first();
+    isAssignedHitter = !!(m && order.hitter_member_id === m.id);
+  }
+  if (!canManage && !isAssignedHitter) {
+    return err("无权操作此订单", 403);
+  }
+
+  const now = nowIso();
+  const stmts = [];
+  const ev = b.event;
+  let newBombCount = order.bomb_count;
+  let newGuarantee = order.current_guarantee_w;
+  let newExtracted = order.extracted_w;
+
+  if (ev && typeof ev === "object") {
+    const bv = normalizeBilibiliUrl(ev.bilibili_url || "");
+    if (!bv.ok) return err(bv.error, 400);
+    const shot = cleanImgUrl(ev.screenshot_url || "");
+    const deltaW = parseFloat(ev.delta_extracted_w) || 0;
+    const isBomb = ev.event_type === "bomb" || !!ev.is_bomb ? 1 : 0;
+    if (isBomb) {
+      newBombCount += 1;
+      newGuarantee = order.base_guarantee_w + newBombCount * order.bomb_add_w;
+    }
+    if (deltaW > 0) newExtracted += deltaW;
+
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO order_events (order_id, actor_user_id, actor_role, actor_name, event_type, delta_extracted_w, is_bomb, summary, bilibili_url, screenshot_url, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        orderId,
+        user.id || null,
+        user.role,
+        user.display_name || user.email,
+        String(ev.event_type || "note"),
+        deltaW,
+        isBomb,
+        String(ev.summary || "").trim().slice(0, 300),
+        bv.url,
+        shot,
+        now
+      )
+    );
+  }
+
+  if (canManage) {
+    let hitterId = order.hitter_member_id;
+    let hitterSnap = order.hitter_name_snap;
+    if (b.hitter_member_id !== undefined) {
+      hitterId = b.hitter_member_id ? parseInt(b.hitter_member_id, 10) : null;
+      if (hitterId) {
+        const mem = await env.DB.prepare(`SELECT game_id FROM members WHERE id = ? AND is_active = 1`).bind(hitterId).first();
+        hitterSnap = mem ? mem.game_id : "";
+      } else {
+        hitterSnap = "";
+      }
+    }
+    const newStatus = ORDER_STATUSES.includes(b.status) ? b.status : order.status;
+    const newPay = PAY_STATUSES.includes(b.payment_status) ? b.payment_status : order.payment_status;
+    const payNote = b.payment_note !== undefined ? String(b.payment_note).trim().slice(0, 120) : order.payment_note;
+
+    stmts.push(
+      env.DB.prepare(
+        `UPDATE orders SET hitter_member_id=?, hitter_name_snap=?, bomb_count=?, current_guarantee_w=?, extracted_w=?, payment_status=?, payment_note=?, status=?, updated_at=? WHERE id=?`
+      ).bind(hitterId, hitterSnap, newBombCount, newGuarantee, newExtracted, newPay, payNote, newStatus, now, orderId)
+    );
+    if (newPay !== order.payment_status || newStatus !== order.status) {
+      await writeAuditLog(env.DB, user, "order_update", "order", order.order_code, {
+        status: `${order.status}->${newStatus}`,
+        payment: `${order.payment_status}->${newPay}`,
+      });
+    }
+  } else if (ev) {
+    stmts.push(
+      env.DB.prepare(
+        `UPDATE orders SET bomb_count=?, current_guarantee_w=?, extracted_w=?, updated_at=? WHERE id=?`
+      ).bind(newBombCount, newGuarantee, newExtracted, now, orderId)
+    );
+  }
+
+  if (stmts.length > 0) await env.DB.batch(stmts);
+  return json({ ok: true, bomb_count: newBombCount, current_guarantee_w: newGuarantee, extracted_w: newExtracted });
+}
