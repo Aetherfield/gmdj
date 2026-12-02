@@ -131,10 +131,9 @@ export async function sendMail(env, { to, subject, text, html }) {
       ``,
       b64Utf8(html || `<pre>${text || ""}</pre>`),
       `--${boundary}--`,
-      `.`,
     ].join("\r\n");
 
-    await withTimeout(client.writer.write(te.encode(dotStuff(headers + "\r\n\r\n" + bodyParts) + "\r\n")), 10000, "data");
+    await withTimeout(client.writer.write(te.encode(dotStuff(headers + "\r\n\r\n" + bodyParts) + "\r\n.\r\n")), 10000, "data");
     const dataRes = await client.readResponse();
     if (dataRes.code !== 250) {
       throw new Error(`SMTP DATA 失败 ${dataRes.code}: ${dataRes.text}`);
