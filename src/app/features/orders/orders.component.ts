@@ -6,6 +6,7 @@ import { ApiService } from '../../core/services/api.service';
 import { AppStoreService } from '../../core/services/app-store.service';
 import { ClipboardService } from '../../core/services/clipboard.service';
 import { DialogService } from '../../core/services/dialog.service';
+import { ToastService } from '../../core/services/toast.service';
 import {
   ORDER_STATUS_LABELS,
   PAY_STATUS_LABELS,
@@ -149,6 +150,7 @@ export class OrdersComponent implements OnInit {
   readonly dialog = inject(DialogService);
   private readonly api = inject(ApiService);
   private readonly clipboard = inject(ClipboardService);
+  private readonly toast = inject(ToastService);
 
   readonly orders = signal<Order[]>([]);
   readonly events = signal<OrderEvent[]>([]);
@@ -213,7 +215,7 @@ export class OrdersComponent implements OnInit {
       });
       await this.loadOrders();
     } catch (e) {
-      alert((e as Error).message);
+      this.toast.error((e as Error).message);
     }
   }
 
@@ -223,7 +225,7 @@ export class OrdersComponent implements OnInit {
     const rawBv = draft.bv.trim();
     const nv = normalizeBilibiliUrl(rawBv);
     if (rawBv && !nv) {
-      alert('B站录像仅支持 BV 号或包含 BV 号的正式链接');
+      this.toast.error('B站录像仅支持 BV 号或包含 BV 号的正式链接');
       return;
     }
     try {
@@ -238,7 +240,7 @@ export class OrdersComponent implements OnInit {
       });
       await this.loadOrders();
     } catch (e) {
-      alert((e as Error).message);
+      this.toast.error((e as Error).message);
     }
   }
 

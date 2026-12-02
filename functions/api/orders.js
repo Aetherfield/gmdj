@@ -2,6 +2,7 @@ import { json, err, readJson } from "../_lib/http.js";
 import { getSessionUser, hasPerm, writeAuditLog } from "../_lib/rbac.js";
 import { randomOrderCode } from "../_lib/crypto.js";
 import { ORDER_STATUSES, PAY_STATUSES, normalizeBilibiliUrl, cleanImgUrl, nowIso } from "../_lib/validate.js";
+import { createOrderThread } from "../_lib/messages-schema.js";
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
@@ -95,23 +96,20 @@ export async function onRequestPost({ request, env }) {
     .run();
 
   const orderId = ins.meta.last_row_id;
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO order_events (order_id, actor_user_id, actor_role, actor_name, event_type, summary, created_at)
-       VALUES (?, ?, ?, ?, 'created', ?, ?)`
-    ).bind(orderId, user.id, user.role, user.display_name || user.email, `创建订单 ${orderCode}（${pkg.title}）`, now),
-    env.DB.prepare(
-      `INSERT INTO messages (sender_user_id, sender_name, recipient_role, order_id, title, body, created_at)
-       VALUES (?, ?, 'cs', ?, ?, ?, ?)`
-    ).bind(
-      user.id,
-      user.display_name || user.email,
-      orderId,
-      `新订单待确认：${orderCode}`,
-      `套餐：${pkg.title}（${pkg.price}）\n联系方式：${contact || "站内账号"}\n备注：${note || "无"}`,
-      now
-    ),
-  ]);
+  await env.DB.prepare(
+    `INSERT INTO order_events (order_id, actor_user_id, actor_role, actor_name, event_type, summary, created_at)
+     VALUES (?, ?, ?, ?, 'created', ?, ?)`
+  )
+    .bind(orderId, user.id, user.role, user.display_name || user.email, `创建订单 ${orderCode}（${pkg.title}）`, now)
+    .run();
+
+  await createOrderThread(env.DB, {
+    creator: user,
+    orderId,
+    title: `新订单待确认：${orderCode}`,
+    body: `套餐：${pkg.title}（${pkg.price}）\n联系方式：${contact || "站内账号"}\n备注：${note || "无"}`,
+    extraUserIds: [bossUserId],
+  });
 
   return json({ ok: true, id: orderId, order_code: orderCode }, 201);
 }

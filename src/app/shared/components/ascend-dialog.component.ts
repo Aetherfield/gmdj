@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
 import { AppStoreService } from '../../core/services/app-store.service';
 import { DialogService } from '../../core/services/dialog.service';
+import { ToastService } from '../../core/services/toast.service';
 
 @Component({
   selector: 'app-ascend-dialog',
@@ -16,20 +17,20 @@ import { DialogService } from '../../core/services/dialog.service';
           <p class="sm" style="color:var(--ink);line-height:1.6">
             即将对「{{ m.id }}」执行双清飞升：清空押金状态、考核记录、头像和截图，并从员工列表下线；历史订单将转为匿名快照并写入审计日志。
           </p>
-          <div style="display:grid;gap:8px;margin:10px 0">
+          <div style="display:grid;gap:8px;margin:12px 0">
             <input [(ngModel)]="confirmId" placeholder="请完整输入该打手的游戏 ID 以确认" />
             <input [(ngModel)]="depositAmount" placeholder="退还/清零押金说明（如：退还 200 元）" />
             <input [(ngModel)]="reason" placeholder="飞升原因（如：退店双清）" />
           </div>
-          <div class="row">
+          @if (errorMsg()) {
+            <div class="alert-box error" style="margin-bottom:10px">{{ errorMsg() }}</div>
+          }
+          <div class="row" style="justify-content:flex-end">
+            <button type="button" class="btn" (click)="close()">取消</button>
             <button type="button" class="btn danger" [disabled]="submitting()" (click)="confirm()">
               {{ submitting() ? '执行中…' : '确认双清' }}
             </button>
-            <button type="button" class="btn" (click)="close()">取消</button>
           </div>
-          @if (errorMsg()) {
-            <p class="sm" style="color:var(--no);margin-bottom:0">{{ errorMsg() }}</p>
-          }
         </div>
       </div>
     }
@@ -39,6 +40,7 @@ export class AscendDialogComponent {
   readonly dialog = inject(DialogService);
   private readonly api = inject(ApiService);
   private readonly store = inject(AppStoreService);
+  private readonly toast = inject(ToastService);
 
   confirmId = '';
   depositAmount = '';
@@ -72,7 +74,7 @@ export class AscendDialogComponent {
         reason: this.reason.trim(),
       });
       this.close();
-      alert(res.message);
+      this.toast.success(res.message);
       await this.store.bootstrap();
     } catch (e) {
       this.errorMsg.set((e as Error).message);

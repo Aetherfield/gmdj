@@ -14,12 +14,22 @@ export interface TipState {
   top: number;
 }
 
+export interface ConfirmDialogState {
+  title: string;
+  message: string;
+  confirmText: string;
+  cancelText: string;
+  danger: boolean;
+  resolve: (ok: boolean) => void;
+}
+
 @Injectable({ providedIn: 'root' })
 export class DialogService {
   readonly contactDialog = signal<ContactDialogState | null>(null);
   readonly lightboxUrl = signal<string | null>(null);
   readonly ascendTarget = signal<Member | null>(null);
   readonly tip = signal<TipState | null>(null);
+  readonly confirmDialog = signal<ConfirmDialogState | null>(null);
 
   private tipTimer?: ReturnType<typeof setTimeout>;
 
@@ -45,6 +55,31 @@ export class DialogService {
 
   closeAscend(): void {
     this.ascendTarget.set(null);
+  }
+
+  confirm(opts: {
+    title: string;
+    message: string;
+    confirmText?: string;
+    cancelText?: string;
+    danger?: boolean;
+  }): Promise<boolean> {
+    return new Promise((resolve) => {
+      this.confirmDialog.set({
+        title: opts.title,
+        message: opts.message,
+        confirmText: opts.confirmText || '确认',
+        cancelText: opts.cancelText || '取消',
+        danger: !!opts.danger,
+        resolve,
+      });
+    });
+  }
+
+  resolveConfirm(ok: boolean): void {
+    const cur = this.confirmDialog();
+    this.confirmDialog.set(null);
+    cur?.resolve(ok);
   }
 
   showTip(text: string, anchor: HTMLElement): void {
