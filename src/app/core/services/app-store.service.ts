@@ -24,6 +24,10 @@ export class AppStoreService {
   readonly emergencyAuthed = signal<boolean>(false);
   readonly loaded = signal<boolean>(false);
 
+  private inflightBootstrap: Promise<void> | null = null;
+
+  readonly isLoggedIn = computed<boolean>(() => !!this.user() || this.emergencyAuthed());
+
   readonly effectiveRole = computed<Role | null>(() => {
     if (this.emergencyAuthed()) return 'superadmin';
     return this.user()?.role ?? null;
@@ -50,6 +54,24 @@ export class AppStoreService {
   });
 
   readonly canAscend = computed<boolean>(() => this.effectiveRole() === 'superadmin');
+
+  readonly myMember = computed<{ member: Member; index: number } | null>(() => {
+    const mid = this.myMemberId();
+    if (!mid) return null;
+    const list = this.members();
+    const index = list.findIndex((m) => m.db_id === mid);
+    return index >= 0 ? { member: list[index], index } : null;
+  });
+
+  ensureBootstrapped(): Promise<void> {
+    if (this.loaded()) return Promise.resolve();
+    if (!this.inflightBootstrap) {
+      this.inflightBootstrap = this.bootstrap().finally(() => {
+        this.inflightBootstrap = null;
+      });
+    }
+    return this.inflightBootstrap;
+  }
 
   async bootstrap(): Promise<void> {
     try {
@@ -85,6 +107,10 @@ export class AppStoreService {
     this.user.set(null);
     this.myMemberId.set(null);
     this.unreadMessages.set(0);
+  }
+
+  patchUserDisplayName(displayName: string): void {
+    this.user.update((u) => (u ? { ...u, display_name: displayName } : null));
   }
 
   clearUnread(): void {

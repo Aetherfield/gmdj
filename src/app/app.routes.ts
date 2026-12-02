@@ -1,4 +1,5 @@
 import { Routes, UrlMatcher, UrlSegment } from '@angular/router';
+import { authGuard, guestGuard, staffGuard } from './core/guards/auth.guard';
 
 function legacyPrefixMatcher(prefix: string): UrlMatcher {
   return (segments: UrlSegment[]) => {
@@ -53,15 +54,35 @@ export const routes: Routes = [
     loadComponent: () => import('./features/me/me.component').then((m) => m.MeComponent),
   },
   {
+    path: 'login',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./features/auth/login.component').then((m) => m.LoginComponent),
+  },
+  {
+    path: 'register',
+    canActivate: [guestGuard],
+    loadComponent: () =>
+      import('./features/auth/register.component').then((m) => m.RegisterComponent),
+  },
+  {
+    path: 'reset-password',
+    canActivate: [guestGuard],
+    loadComponent: () =>
+      import('./features/auth/reset-password.component').then((m) => m.ResetPasswordComponent),
+  },
+  {
     path: 'myorders',
+    canActivate: [authGuard],
     loadComponent: () => import('./features/orders/orders.component').then((m) => m.OrdersComponent),
   },
   {
     path: 'inbox',
+    canActivate: [authGuard],
     loadComponent: () => import('./features/inbox/inbox.component').then((m) => m.InboxComponent),
   },
   {
     path: 'admin',
+    canActivate: [staffGuard],
     loadComponent: () => import('./features/admin/admin.component').then((m) => m.AdminComponent),
   },
   { path: '**', redirectTo: 'home' },
