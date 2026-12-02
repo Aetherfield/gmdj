@@ -1,0 +1,154 @@
+export type Role = 'superadmin' | 'cs' | 'hitter' | 'boss';
+export type DepState = 'unpaid' | 'paid' | 'exempt';
+export type AsmState = 'none' | 'pass' | 'fail' | 'exempt';
+export type OrderStatus =
+  | 'pending_pay'
+  | 'pending_assign'
+  | 'in_progress'
+  | 'completed'
+  | 'bombed'
+  | 'refunded'
+  | 'cancelled';
+export type PayStatus = 'unpaid' | 'paid_offline' | 'refunded';
+
+export interface User {
+  id: number;
+  email: string;
+  display_name: string;
+  role: Role;
+  status: 'active' | 'disabled';
+  email_verified?: boolean;
+  via?: 'session' | 'bearer';
+}
+
+export interface SiteSettings {
+  slogan: string;
+  notice: string;
+  rules: string;
+  wechat: string;
+  about: string;
+  banner?: string;
+  qr?: string;
+}
+
+export interface PackageItem {
+  id?: number;
+  title: string;
+  tag: string;
+  desc: string;
+  price: string;
+  old?: string;
+  status: 'on' | 'off';
+  img?: string;
+  rules?: string;
+  base_guarantee_w?: number;
+  bomb_add_w?: number;
+  sort_order?: number;
+}
+
+export interface Member {
+  db_id: number;
+  id: string;
+  user_id?: number | null;
+  title?: string;
+  plat?: string;
+  dep: DepState;
+  asm: AsmState;
+  asmVideo?: string;
+  ops?: string;
+  kdN: number;
+  kdC: number;
+  kdT: number;
+  loss?: string | number;
+  evac: number;
+  avatar?: string;
+  shots?: string[];
+  updated?: string;
+}
+
+export interface Order {
+  id: number;
+  order_code: string;
+  package_id: number;
+  package_title_snap: string;
+  price_snap: string;
+  boss_user_id: number;
+  boss_name?: string;
+  boss_email?: string;
+  boss_contact?: string;
+  hitter_member_id?: number | null;
+  hitter_name_snap?: string;
+  base_guarantee_w: number;
+  bomb_add_w: number;
+  bomb_count: number;
+  current_guarantee_w: number;
+  extracted_w: number;
+  payment_status: PayStatus;
+  payment_note?: string;
+  status: OrderStatus;
+  note?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OrderEvent {
+  id: number;
+  order_id: number;
+  actor_user_id?: number | null;
+  actor_role: string;
+  actor_name?: string;
+  event_type: string;
+  delta_extracted_w?: number;
+  is_bomb?: number;
+  summary: string;
+  bilibili_url?: string;
+  screenshot_url?: string;
+  created_at: string;
+}
+
+export interface MessageItem {
+  id: number;
+  sender_user_id?: number | null;
+  sender_name: string;
+  recipient_user_id?: number | null;
+  recipient_role?: Role | null;
+  order_id?: number | null;
+  order_code?: string;
+  title: string;
+  body: string;
+  is_read: number;
+  created_at: string;
+}
+
+export interface AdminUserItem {
+  id: number;
+  email?: string;
+  display_name: string;
+  role: Role;
+  status?: 'active' | 'disabled';
+  created_at?: string;
+  member_id?: number | null;
+  member_game_id?: string | null;
+}
+
+export interface AuditLog {
+  id: number;
+  actor_user_id?: number | null;
+  actor_email: string;
+  actor_role: string;
+  action: string;
+  target_type: string;
+  target_id: string;
+  detail_json: string;
+  created_at: string;
+}
+
+export interface BootstrapResponse {
+  needs_d1?: boolean;
+  user: User | null;
+  my_member_id?: number | null;
+  unread_messages?: number;
+  settings: SiteSettings;
+  packages: PackageItem[];
+  members: Member[];
+}
