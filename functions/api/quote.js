@@ -1,15 +1,10 @@
 import { json, err, readJson } from "../_lib/http.js";
 import { getSessionUser, hasPerm } from "../_lib/rbac.js";
-import {
-  ensureDynamicPackageSchema,
-  evaluatePackagePrice,
-  sanitizeOptionsSchema,
-  sanitizePricingRules,
-} from "../_lib/pricing.js";
+import { ensureDynamicPackageSchema, evaluatePackagePrice } from "../_lib/pricing.js";
 
 /**
  * POST /api/quote
- * 1) 正常前台算价：{ package_id, selections }
+ * 1) 正常前台算价与动态表单求值：{ package_id, selections }
  * 2) 后台实时试算沙箱（仅客服/超管）：{ draft_package, selections }
  */
 export async function onRequestPost({ request, env }) {
@@ -26,15 +21,15 @@ export async function onRequestPost({ request, env }) {
   if (b.draft_package && typeof b.draft_package === "object") {
     const user = await getSessionUser(request, env);
     if (!user || !hasPerm(user, "packages:write")) {
-      return err("仅客服或超管可试算草稿配置", 403);
+      return err("仅客服或超管可试算草稿脚本", 403);
     }
     const d = b.draft_package;
     const fakePkg = {
       price: String(d.price ?? "面议"),
       base_guarantee_w: parseFloat(d.base_guarantee_w) || 0,
       bomb_add_w: parseFloat(d.bomb_add_w) || 0,
-      options_schema: sanitizeOptionsSchema(d.options_schema || []),
-      pricing_rules: sanitizePricingRules(d.pricing_rules || {}),
+      script_once: String(d.script_once || ""),
+      script_changed: String(d.script_changed || ""),
     };
     return json(evaluatePackagePrice(fakePkg, b.selections || {}));
   }
@@ -45,6 +40,5 @@ export async function onRequestPost({ request, env }) {
   const pkg = await env.DB.prepare(`SELECT * FROM packages WHERE id = ?`).bind(pkgId).first();
   if (!pkg) return err("套餐不存在", 404);
 
-  const quote = evaluatePackagePrice(pkg, b.selections || {});
-  return json(quote);
+  return json(evaluatePackagePrice(pkg, b.selections || {}));
 }
