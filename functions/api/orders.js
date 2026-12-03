@@ -6,7 +6,7 @@ import { createOrderThread } from "../_lib/messages-schema.js";
 import { ensureDynamicPackageSchema, evaluatePackagePrice } from "../_lib/pricing.js";
 import { ensureOrderSettlementSchema, sanitizeOrderForRole } from "../_lib/settlement.js";
 import { filterMembersByRules } from "../_lib/hitter-filter.js";
-import { applyRedeemRowToQuote, lookupValidRedeemForOrder } from "../_lib/redeem-schema.js";
+import { applyRedeemRowToQuote, consumeRedeemCodeAtomic, lookupValidRedeemForOrder } from "../_lib/redeem-schema.js";
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
@@ -212,19 +212,19 @@ export async function onRequestPost({ request, env }) {
     const rRow = appliedRedeem.row;
     const rLabel = `${rRow.title ? rRow.title + " · " : ""}${quote.redeem_result?.label || ""}`;
     if (appliedRedeem.existingClaim) {
-      await env.DB.prepare(`UPDATE redeem_claims SET status = 'used' WHERE id = ?`)
+      await env.DB.prepare(`UPDATE redeem_claims SET status = 'used' WHERE id = ? AND status = 'claimed'`)
         .bind(appliedRedeem.existingClaim.id)
         .run();
     } else {
-      await env.DB.batch([
-        env.DB.prepare(
-          `UPDATE redeem_codes SET used_count = used_count + 1, updated_at = ? WHERE id = ? AND used_count < max_uses AND status = 'active'`
-        ).bind(now, rRow.id),
-        env.DB.prepare(
+      const okConsume = await consumeRedeemCodeAtomic(env.DB, rRow, now);
+      if (okConsume) {
+        await env.DB.prepare(
           `INSERT INTO redeem_claims (code_id, code, user_id, user_name, user_email, reward_snap, status, created_at)
            VALUES (?, ?, ?, ?, ?, ?, 'used', ?)`
-        ).bind(rRow.id, rRow.code, bossUserId, user.display_name || user.email, user.email || "", rLabel, now),
-      ]);
+        )
+          .bind(rRow.id, rRow.code, bossUserId, user.display_name || user.email, user.email || "", rLabel, now)
+          .run();
+      }
     }
   }
   const evSummary = optionsSummary

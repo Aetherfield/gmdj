@@ -3,6 +3,8 @@ import { getSessionUser, hasPerm, writeAuditLog } from "../_lib/rbac.js";
 import { nowIso, todayCst } from "../_lib/validate.js";
 import { createOrderThread } from "../_lib/messages-schema.js";
 import {
+  checkRedeemQuota,
+  consumeRedeemCodeAtomic,
   ensureRedeemSchema,
   formatRewardSummary,
   generateRedeemCode,
@@ -63,7 +65,10 @@ export async function onRequestPost({ request, env }) {
     const rewardType = VALID_REWARD_TYPES.has(b.reward_type) ? b.reward_type : "discount";
     const rewardValue = parseFloat(b.reward_value) || 0;
     const rewardNote = String(b.reward_note || "").trim().slice(0, 200);
-    const maxUses = Math.max(1, Math.min(100000, parseInt(b.max_uses, 10) || 1));
+    const rawMaxUses = parseInt(b.max_uses, 10);
+    const maxUses = Number.isFinite(rawMaxUses) && rawMaxUses >= 0 ? Math.min(1000000, rawMaxUses) : 1;
+    const rawPerUser = parseInt(b.max_per_user, 10);
+    const maxPerUser = Number.isFinite(rawPerUser) && rawPerUser >= 0 ? Math.min(100000, rawPerUser) : 1;
     const expiresAt = String(b.expires_at || "").trim().slice(0, 20);
     const batchTag = String(b.batch_tag || "").trim().slice(0, 40);
 
@@ -120,8 +125,8 @@ export async function onRequestPost({ request, env }) {
         slice.map((code) =>
           env.DB.prepare(
             `INSERT INTO redeem_codes
-             (code, title, reward_type, reward_value, reward_note, max_uses, used_count, status, expires_at, batch_tag, created_by_email, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, 0, 'active', ?, ?, ?, ?, ?)`
+             (code, title, reward_type, reward_value, reward_note, max_uses, max_per_user, used_count, status, expires_at, batch_tag, created_by_email, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'active', ?, ?, ?, ?, ?)`
           ).bind(
             code,
             title,
@@ -129,6 +134,7 @@ export async function onRequestPost({ request, env }) {
             rewardValue,
             rewardNote,
             maxUses,
+            maxPerUser,
             expiresAt,
             batchTag,
             user.email || "",
@@ -145,6 +151,8 @@ export async function onRequestPost({ request, env }) {
       skipped_count: skipped.length,
       reward_type: rewardType,
       reward_value: rewardValue,
+      max_uses: maxUses,
+      max_per_user: maxPerUser,
     });
 
     return json(
@@ -172,26 +180,16 @@ export async function onRequestPost({ request, env }) {
   if (row.expires_at && row.expires_at < todayCst()) {
     return err(`该兑换码已于 ${row.expires_at} 过期`, 400);
   }
-  if (row.used_count >= row.max_uses) {
-    return err("该兑换码已被领完", 400);
+  const quota = await checkRedeemQuota(env.DB, row, user.id, { allowExistingClaim: false });
+  if (!quota.ok) {
+    return err(quota.error, 409);
   }
-
-  const already = await env.DB.prepare(
-    `SELECT id FROM redeem_claims WHERE code_id = ? AND user_id = ?`
-  )
-    .bind(row.id, user.id)
-    .first();
-  if (already) return err("你已经兑换过这个兑换码了", 409);
 
   // 原子扣减防超发
   const now = nowIso();
-  const upd = await env.DB.prepare(
-    `UPDATE redeem_codes SET used_count = used_count + 1, updated_at = ? WHERE id = ? AND used_count < max_uses AND status = 'active'`
-  )
-    .bind(now, row.id)
-    .run();
-  if (!upd.meta || upd.meta.changes === 0) {
-    return err("兑换码刚好被抢完，请换一个试试", 409);
+  const consumed = await consumeRedeemCodeAtomic(env.DB, row, now);
+  if (!consumed) {
+    return err("兑换码刚好被领完，请换一个试试", 409);
   }
 
   const rewardSnap = `${row.title ? row.title + " · " : ""}${formatRewardSummary(row)}`;

@@ -132,9 +132,30 @@ type ViewSubTab = 'codes' | 'claims';
                 <input type="number" step="0.1" [(ngModel)]="formRewardValue" />
               </label>
             }
+            <div class="field-sm span-full">
+              <span>次数限制快捷模板（点击填入下方，0 表示不限）</span>
+              <div class="chips" style="padding-bottom:0;margin-top:2px">
+                <button type="button" [class.on]="formMaxUses === 1 && formMaxPerUser === 1" (click)="applyQuotaPreset(1, 1)">
+                  一码一用 (1 / 1)
+                </button>
+                <button type="button" [class.on]="formMaxUses === 0 && formMaxPerUser > 0" (click)="applyQuotaPreset(0, 1)">
+                  每人限 Y 次 · 不限总人数
+                </button>
+                <button type="button" [class.on]="formMaxUses > 0 && formMaxPerUser === 0" (click)="applyQuotaPreset(100, 0)">
+                  一共限 X 次 · 不限单人次数
+                </button>
+                <button type="button" [class.on]="formMaxUses > 1 && formMaxPerUser > 0" (click)="applyQuotaPreset(100, 1)">
+                  总限 X 次 且 每人限 Y 次
+                </button>
+              </div>
+            </div>
             <label class="field-sm">
-              <span>每码可兑换次数（1=一码一用）</span>
-              <input type="number" min="1" max="100000" [(ngModel)]="formMaxUses" />
+              <span>总可用次数上限（0 = 不限总人数）</span>
+              <input type="number" min="0" max="1000000" [(ngModel)]="formMaxUses" />
+            </label>
+            <label class="field-sm">
+              <span>每人可用次数上限（0 = 不限单人次数）</span>
+              <input type="number" min="0" max="100000" [(ngModel)]="formMaxPerUser" />
             </label>
             <label class="field-sm">
               <span>过期日期（留空长期有效）</span>
@@ -264,7 +285,7 @@ type ViewSubTab = 'codes' | 'claims';
                   }
                 </div>
                 <div class="sm" style="margin-top:2px">
-                  {{ c.title }} · <b>{{ rewardText(c) }}</b> · 已用 {{ c.used_count }}/{{ c.max_uses }}
+                  {{ c.title }} · <b>{{ rewardText(c) }}</b> · {{ quotaText(c) }}
                   @if (c.expires_at) {
                     <span> · 截止 {{ c.expires_at }}</span>
                   }
@@ -338,6 +359,7 @@ export class AdminRedeemComponent implements OnInit {
   formRewardType: RedeemRewardType = 'discount';
   formRewardValue = 10;
   formMaxUses = 1;
+  formMaxPerUser = 1;
   formExpiresAt = '';
   formRewardNote = '';
 
@@ -359,8 +381,8 @@ export class AdminRedeemComponent implements OnInit {
     const sf = this.statusFilter();
     return this.codes().filter((c) => {
       if (bf && c.batch_tag !== bf) return false;
-      if (sf === 'available' && (c.status !== 'active' || c.used_count >= c.max_uses)) return false;
-      if (sf === 'exhausted' && c.used_count < c.max_uses) return false;
+      if (sf === 'available' && (c.status !== 'active' || this.isExhausted(c))) return false;
+      if (sf === 'exhausted' && !this.isExhausted(c)) return false;
       if (sf === 'disabled' && c.status !== 'disabled') return false;
       if (q && !`${c.code} ${c.title} ${c.batch_tag} ${c.reward_note}`.toLowerCase().includes(q)) {
         return false;
@@ -451,6 +473,7 @@ export class AdminRedeemComponent implements OnInit {
         reward_value: this.formRewardValue,
         reward_note: this.formRewardNote.trim(),
         max_uses: this.formMaxUses,
+        max_per_user: this.formMaxPerUser,
         expires_at: this.formExpiresAt,
       });
       const skipMsg = res.skipped_count ? `（跳过重复 ${res.skipped_count} 个）` : '';
@@ -500,13 +523,14 @@ export class AdminRedeemComponent implements OnInit {
     const items = this.getSelectedItems();
     if (!items.length) return;
     const escCsv = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const header = ['兑换码', '活动名称', '权益', '批次', '已用/上限', '状态', '过期日期'];
+    const header = ['兑换码', '活动名称', '权益', '批次', '总使用/总上限', '每人上限', '状态', '过期日期'];
     const rows = items.map((c) => [
       c.code,
       c.title,
       this.rewardText(c),
       c.batch_tag,
-      `${c.used_count}/${c.max_uses}`,
+      `${c.used_count}/${c.max_uses > 0 ? c.max_uses : '不限'}`,
+      c.max_per_user > 0 ? `${c.max_per_user}次` : '不限',
       this.statusLabel(c),
       c.expires_at || '长期有效',
     ]);
@@ -598,15 +622,30 @@ export class AdminRedeemComponent implements OnInit {
     return c.reward_note || '自定义福利';
   }
 
+  applyQuotaPreset(maxUses: number, maxPerUser: number): void {
+    this.formMaxUses = maxUses;
+    this.formMaxPerUser = maxPerUser;
+  }
+
+  isExhausted(c: RedeemCodeItem): boolean {
+    return c.max_uses > 0 && c.used_count >= c.max_uses;
+  }
+
+  quotaText(c: RedeemCodeItem): string {
+    const total = c.max_uses > 0 ? `${c.used_count}/${c.max_uses}` : `${c.used_count}/不限`;
+    const per = c.max_per_user > 0 ? `每人限 ${c.max_per_user} 次` : '每人不限次';
+    return `总用 ${total} · ${per}`;
+  }
+
   statusLabel(c: RedeemCodeItem): string {
     if (c.status === 'disabled') return '已停用';
-    if (c.used_count >= c.max_uses) return '已领完';
+    if (this.isExhausted(c)) return '已领完';
     return '可用';
   }
 
   statusChipClass(c: RedeemCodeItem): string {
     if (c.status === 'disabled') return 'r';
-    if (c.used_count >= c.max_uses) return 'n';
+    if (this.isExhausted(c)) return 'n';
     return 'g';
   }
 

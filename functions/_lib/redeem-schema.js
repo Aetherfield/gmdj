@@ -11,6 +11,7 @@ export async function ensureRedeemSchema(db) {
       reward_value REAL NOT NULL DEFAULT 0,
       reward_note TEXT NOT NULL DEFAULT '',
       max_uses INTEGER NOT NULL DEFAULT 1,
+      max_per_user INTEGER NOT NULL DEFAULT 1,
       used_count INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'active',
       expires_at TEXT NOT NULL DEFAULT '',
@@ -29,11 +30,45 @@ export async function ensureRedeemSchema(db) {
       user_email TEXT NOT NULL DEFAULT '',
       reward_snap TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'claimed',
-      created_at TEXT NOT NULL,
-      UNIQUE(code_id, user_id)
+      created_at TEXT NOT NULL
     )`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_redeem_claims_user ON redeem_claims(user_id, created_at DESC)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_redeem_claims_code_user ON redeem_claims(code_id, user_id)`),
   ]);
+
+  // 兼容旧版预览库：补充 max_per_user 列
+  const codeCols = await db.prepare(`PRAGMA table_info(redeem_codes)`).all();
+  const hasMaxPerUser = (codeCols.results || []).some((c) => c.name === "max_per_user");
+  if (!hasMaxPerUser) {
+    await db.prepare(`ALTER TABLE redeem_codes ADD COLUMN max_per_user INTEGER NOT NULL DEFAULT 1`).run();
+  }
+
+  // 兼容旧版预览库：移除 redeem_claims 上的 UNIQUE(code_id, user_id) 约束，支持单人多次使用
+  const claimSchema = await db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='redeem_claims'`)
+    .first();
+  if (claimSchema?.sql && /UNIQUE\s*\(\s*code_id\s*,\s*user_id\s*\)/i.test(claimSchema.sql)) {
+    await db.batch([
+      db.prepare(`CREATE TABLE redeem_claims_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code_id INTEGER NOT NULL,
+        code TEXT NOT NULL,
+        user_id INTEGER NOT NULL,
+        user_name TEXT NOT NULL DEFAULT '',
+        user_email TEXT NOT NULL DEFAULT '',
+        reward_snap TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'claimed',
+        created_at TEXT NOT NULL
+      )`),
+      db.prepare(`INSERT INTO redeem_claims_new (id, code_id, code, user_id, user_name, user_email, reward_snap, status, created_at)
+        SELECT id, code_id, code, user_id, user_name, user_email, reward_snap, status, created_at FROM redeem_claims`),
+      db.prepare(`DROP TABLE redeem_claims`),
+      db.prepare(`ALTER TABLE redeem_claims_new RENAME TO redeem_claims`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_redeem_claims_user ON redeem_claims(user_id, created_at DESC)`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_redeem_claims_code_user ON redeem_claims(code_id, user_id)`),
+    ]);
+  }
+
   redeemInitialized = true;
 }
 
@@ -120,6 +155,60 @@ export function applyRedeemRowToQuote(quote, row) {
   };
 }
 
+/**
+ * 校验兑换码总次数上限（max_uses，0=不限）与单人次数上限（max_per_user，0=不限）
+ */
+export async function checkRedeemQuota(db, row, userId, { allowExistingClaim = false } = {}) {
+  if (allowExistingClaim && userId && userId > 0) {
+    const existingClaim = await db
+      .prepare(
+        `SELECT * FROM redeem_claims WHERE code_id = ? AND user_id = ? AND status = 'claimed' ORDER BY id ASC LIMIT 1`
+      )
+      .bind(row.id, userId)
+      .first();
+    if (existingClaim) {
+      return { ok: true, existingClaim, userUsedCount: null };
+    }
+  }
+
+  const maxUses = Number(row.max_uses) || 0;
+  const usedCount = Number(row.used_count) || 0;
+  if (maxUses > 0 && usedCount >= maxUses) {
+    return { ok: false, error: "该兑换码已达总使用次数上限" };
+  }
+
+  const maxPerUser = row.max_per_user === undefined || row.max_per_user === null ? 1 : Number(row.max_per_user) || 0;
+  let userUsedCount = 0;
+  if (userId && userId > 0) {
+    const cntRow = await db
+      .prepare(`SELECT COUNT(*) AS cnt FROM redeem_claims WHERE code_id = ? AND user_id = ?`)
+      .bind(row.id, userId)
+      .first();
+    userUsedCount = Number(cntRow?.cnt || 0);
+    if (maxPerUser > 0 && userUsedCount >= maxPerUser) {
+      return {
+        ok: false,
+        error:
+          maxPerUser === 1
+            ? "该兑换码每人限用 1 次，你已经使用过了"
+            : `该兑换码每人限用 ${maxPerUser} 次，你已达到上限`,
+      };
+    }
+  }
+
+  return { ok: true, existingClaim: null, userUsedCount };
+}
+
+export async function consumeRedeemCodeAtomic(db, row, now) {
+  const maxUses = Number(row.max_uses) || 0;
+  const sql =
+    maxUses > 0
+      ? `UPDATE redeem_codes SET used_count = used_count + 1, updated_at = ? WHERE id = ? AND used_count < max_uses AND status = 'active'`
+      : `UPDATE redeem_codes SET used_count = used_count + 1, updated_at = ? WHERE id = ? AND status = 'active'`;
+  const upd = await db.prepare(sql).bind(now, row.id).run();
+  return !!(upd.meta && upd.meta.changes > 0);
+}
+
 export async function lookupValidRedeemForOrder(db, rawCode, userId, todayStr) {
   const code = normalizeRedeemCode(rawCode);
   if (!code) return { empty: true };
@@ -132,20 +221,10 @@ export async function lookupValidRedeemForOrder(db, rawCode, userId, todayStr) {
     return { ok: false, code, error: `该兑换码已于 ${row.expires_at} 过期` };
   }
 
-  let existingClaim = null;
-  if (userId && userId > 0) {
-    existingClaim = await db
-      .prepare(`SELECT * FROM redeem_claims WHERE code_id = ? AND user_id = ?`)
-      .bind(row.id, userId)
-      .first();
-    if (existingClaim && existingClaim.status === "used") {
-      return { ok: false, code, error: "你已经在其他订单使用过这个兑换码" };
-    }
+  const quota = await checkRedeemQuota(db, row, userId, { allowExistingClaim: true });
+  if (!quota.ok) {
+    return { ok: false, code, error: quota.error };
   }
 
-  if (!existingClaim && row.used_count >= row.max_uses) {
-    return { ok: false, code, error: "该兑换码已被领完" };
-  }
-
-  return { ok: true, code, row, existingClaim };
+  return { ok: true, code, row, existingClaim: quota.existingClaim };
 }
