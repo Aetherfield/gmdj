@@ -117,6 +117,34 @@ import { formatKd, formatPrice, getMemberInitial, parseRuleLines } from '../../c
               }
             </div>
 
+            <!-- Optional Redeem Code Input for Discount/Guarantee Boost -->
+            <div class="field" style="margin-top:12px">
+              <label>使用兑换码（选填，立减 / 折扣 / 加保底）</label>
+              <div class="code-row">
+                <input
+                  type="text"
+                  [(ngModel)]="redeemInput"
+                  placeholder="输入兑换码后点右侧应用"
+                  style="text-transform:uppercase;font-family:ui-monospace,Menlo,Consolas,monospace"
+                  (keyup.enter)="applyRedeemCode()"
+                />
+                @if (appliedRedeemCode()) {
+                  <button type="button" class="btn code-btn" (click)="clearRedeemCode()">清除</button>
+                } @else {
+                  <button type="button" class="btn pri code-btn" (click)="applyRedeemCode()">应用</button>
+                }
+              </div>
+              @if (quote()?.redeem_result; as rr) {
+                @if (rr.ok) {
+                  <div class="sm" style="color:var(--ok);font-weight:600">
+                    已应用 {{ rr.code }}：{{ rr.label }}
+                  </div>
+                } @else if (rr.error) {
+                  <div class="sm" style="color:var(--no)">{{ rr.error }}</div>
+                }
+              }
+            </div>
+
             @if (quote(); as q) {
               @if (q.hints?.length) {
                 <div class="notice-banner" style="margin-top:10px">
@@ -283,6 +311,8 @@ export class PackageDetailComponent {
 
   readonly selections = signal<Record<string, unknown>>({});
   readonly preferredHitterIds = signal<number[]>([]);
+  readonly appliedRedeemCode = signal('');
+  redeemInput = '';
   readonly quote = signal<QuoteResponse | null>(null);
   readonly quoting = signal(false);
 
@@ -361,6 +391,8 @@ export class PackageDetailComponent {
         this.lastPkgId = o.id;
         this.selections.set({});
         this.preferredHitterIds.set([]);
+        this.appliedRedeemCode.set('');
+        this.redeemInput = '';
         this.quote.set(null);
         this.requestQuote(o.id, {});
       },
@@ -423,6 +455,7 @@ export class PackageDetailComponent {
       const res = await this.api.post<QuoteResponse>('/api/quote', {
         package_id: pkgId,
         selections: sel,
+        redeem_code: this.appliedRedeemCode(),
       });
       this.quote.set(res);
       if (res.normalized_selections) {
@@ -441,6 +474,20 @@ export class PackageDetailComponent {
     }
   }
 
+  applyRedeemCode(): void {
+    const code = this.redeemInput.trim().toUpperCase();
+    this.appliedRedeemCode.set(code);
+    const pkgId = this.pkg()?.id;
+    if (pkgId) this.requestQuote(pkgId, this.selections());
+  }
+
+  clearRedeemCode(): void {
+    this.redeemInput = '';
+    this.appliedRedeemCode.set('');
+    const pkgId = this.pkg()?.id;
+    if (pkgId) this.requestQuote(pkgId, this.selections());
+  }
+
   openOrderDialog(): void {
     const o = this.pkg();
     if (!o) return;
@@ -452,14 +499,17 @@ export class PackageDetailComponent {
     const priceLabel = this.displayPrice();
     const summaryLine = q?.summary_text ? `\n已选配置：${q.summary_text}` : '';
     const hitterLine = this.showHitterSection() ? `\n指定打手：${this.preferredHittersLabel()}` : '';
+    const redeemLine = q?.redeem_result?.ok ? `\n兑换码：${q.redeem_result.code}（${q.redeem_result.label}）` : '';
+    const validCode = q?.redeem_result?.ok ? q.redeem_result.code : '';
     this.dialog.openContact(
       '下单 / 联系客服',
-      `${o.title}\n单价：${priceLabel}${summaryLine}${hitterLine}\n本站不支持在线支付，可先生成站内订单号再加客服微信报单号。`,
+      `${o.title}\n单价：${priceLabel}${summaryLine}${redeemLine}${hitterLine}\n本站不支持在线支付，可先生成站内订单号再加客服微信报单号。`,
       true,
       o,
       this.selections(),
       q?.summary_text || '',
-      this.showHitterSection() ? this.preferredHitterIds() : []
+      this.showHitterSection() ? this.preferredHitterIds() : [],
+      validCode
     );
   }
 

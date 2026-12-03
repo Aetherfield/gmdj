@@ -1,11 +1,12 @@
 import { json, err, readJson } from "../_lib/http.js";
 import { getSessionUser, hasPerm, writeAuditLog } from "../_lib/rbac.js";
 import { randomOrderCode } from "../_lib/crypto.js";
-import { ORDER_STATUSES, PAY_STATUSES, normalizeBilibiliUrl, cleanImgUrl, nowIso } from "../_lib/validate.js";
+import { ORDER_STATUSES, PAY_STATUSES, normalizeBilibiliUrl, cleanImgUrl, nowIso, todayCst } from "../_lib/validate.js";
 import { createOrderThread } from "../_lib/messages-schema.js";
 import { ensureDynamicPackageSchema, evaluatePackagePrice } from "../_lib/pricing.js";
 import { ensureOrderSettlementSchema, sanitizeOrderForRole } from "../_lib/settlement.js";
 import { filterMembersByRules } from "../_lib/hitter-filter.js";
+import { applyRedeemRowToQuote, lookupValidRedeemForOrder } from "../_lib/redeem-schema.js";
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
@@ -93,9 +94,19 @@ export async function onRequestPost({ request, env }) {
     return err("请先使用邮箱账号登录后再下单", 400);
   }
 
-  const quote = evaluatePackagePrice(pkg, b.selections || {});
+  let quote = evaluatePackagePrice(pkg, b.selections || {});
   if (!quote.ok) {
     return err(quote.errors.join("；") || "请检查所选单子配置", 400);
+  }
+
+  let appliedRedeem = null;
+  if (b.redeem_code && String(b.redeem_code).trim()) {
+    const rCheck = await lookupValidRedeemForOrder(env.DB, b.redeem_code, bossUserId, todayCst());
+    if (!rCheck.empty) {
+      if (!rCheck.ok) return err(rCheck.error, 400);
+      quote = applyRedeemRowToQuote(quote, rCheck.row);
+      appliedRedeem = rCheck;
+    }
   }
 
   // 指定打手（按脚本 hitter_limit 限制 0~2 位，并校验是否满足脚本打手筛选规则）
@@ -164,7 +175,10 @@ export async function onRequestPost({ request, env }) {
   const contact = String(b.boss_contact || "").trim().slice(0, 80);
   const note = String(b.note || "").trim().slice(0, 300);
   const optionsJson = JSON.stringify(quote.normalized_selections || {});
-  const optionsSummary = quote.summary_text || "";
+  const redeemTag = quote.redeem_result?.ok
+    ? `兑换码：${quote.redeem_result.code}（${quote.redeem_result.label}）`
+    : "";
+  const optionsSummary = [quote.summary_text || "", redeemTag].filter(Boolean).join(" · ");
 
   const ins = await env.DB.prepare(
     `INSERT INTO orders (order_code, package_id, package_title_snap, price_snap, boss_user_id, boss_contact, base_guarantee_w, bomb_add_w, bomb_count, current_guarantee_w, extracted_w, payment_status, status, note, options_json, options_summary, preferred_hitters_json, preferred_hitters_snap, aff_user_id, aff_name, created_at, updated_at)
@@ -193,6 +207,26 @@ export async function onRequestPost({ request, env }) {
     .run();
 
   const orderId = ins.meta.last_row_id;
+
+  if (appliedRedeem) {
+    const rRow = appliedRedeem.row;
+    const rLabel = `${rRow.title ? rRow.title + " · " : ""}${quote.redeem_result?.label || ""}`;
+    if (appliedRedeem.existingClaim) {
+      await env.DB.prepare(`UPDATE redeem_claims SET status = 'used' WHERE id = ?`)
+        .bind(appliedRedeem.existingClaim.id)
+        .run();
+    } else {
+      await env.DB.batch([
+        env.DB.prepare(
+          `UPDATE redeem_codes SET used_count = used_count + 1, updated_at = ? WHERE id = ? AND used_count < max_uses AND status = 'active'`
+        ).bind(now, rRow.id),
+        env.DB.prepare(
+          `INSERT INTO redeem_claims (code_id, code, user_id, user_name, user_email, reward_snap, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'used', ?)`
+        ).bind(rRow.id, rRow.code, bossUserId, user.display_name || user.email, user.email || "", rLabel, now),
+      ]);
+    }
+  }
   const evSummary = optionsSummary
     ? `创建订单 ${orderCode}（${pkg.title} · ${optionsSummary} · ¥${finalPriceSnap} · 打手意向：${preferredSnap}）`
     : `创建订单 ${orderCode}（${pkg.title} · ¥${finalPriceSnap} · 打手意向：${preferredSnap}）`;

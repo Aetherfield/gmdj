@@ -121,6 +121,7 @@ export class ContactDialogComponent {
         package_id: pkg.id,
         selections: cfg?.selections || {},
         preferred_hitter_ids: cfg?.preferredHitterIds || [],
+        redeem_code: cfg?.redeemCode || '',
         aff_code: affCode,
         boss_contact: this.contact.trim(),
         note: this.note.trim(),
