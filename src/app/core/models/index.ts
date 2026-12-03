@@ -285,6 +285,7 @@ export interface RedeemCodeItem {
   reward_value: number;
   reward_note: string;
   max_uses: number;
+  max_per_user: number;
   used_count: number;
   status: 'active' | 'disabled';
   expires_at: string;
