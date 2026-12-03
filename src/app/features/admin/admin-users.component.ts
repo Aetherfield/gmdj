@@ -122,7 +122,33 @@ import { ROLE_LABELS } from '../../core/utils/format';
               >
                 {{ savingId() === u.id ? '保存中…' : '保存' }}
               </button>
+              <button
+                type="button"
+                class="btn sm"
+                (click)="togglePwEdit(u.id)"
+              >
+                {{ pwEditId() === u.id ? '取消' : '改密码' }}
+              </button>
             </div>
+            @if (pwEditId() === u.id) {
+              <div class="row" style="width:100%;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
+                <input
+                  type="password"
+                  [(ngModel)]="newUserPw"
+                  placeholder="输入新密码（6位以上）"
+                  style="flex:1;min-width:160px"
+                  (keyup.enter)="saveUserPassword(u)"
+                />
+                <button
+                  type="button"
+                  class="btn pri sm"
+                  [disabled]="savingPw()"
+                  (click)="saveUserPassword(u)"
+                >
+                  {{ savingPw() ? '修改中…' : '确认改密' }}
+                </button>
+              </div>
+            }
           </div>
         } @empty {
           <div class="empty">没有匹配的用户。</div>
@@ -221,6 +247,38 @@ export class AdminUsersComponent implements OnInit {
       this.toast.error((e as Error).message);
     } finally {
       this.savingId.set(null);
+    }
+  }
+
+  readonly pwEditId = signal<number | null>(null);
+  readonly savingPw = signal(false);
+  newUserPw = '';
+
+  togglePwEdit(uid: number): void {
+    if (this.pwEditId() === uid) {
+      this.pwEditId.set(null);
+      this.newUserPw = '';
+    } else {
+      this.pwEditId.set(uid);
+      this.newUserPw = '';
+    }
+  }
+
+  async saveUserPassword(u: AdminUserItem): Promise<void> {
+    if (this.newUserPw.length < 6) {
+      this.toast.error('新密码长度至少 6 位');
+      return;
+    }
+    this.savingPw.set(true);
+    try {
+      await this.api.patch('/api/users', { id: u.id, password: this.newUserPw });
+      this.pwEditId.set(null);
+      this.newUserPw = '';
+      this.toast.success(`已修改「${u.display_name}」的登录密码`);
+    } catch (e) {
+      this.toast.error((e as Error).message);
+    } finally {
+      this.savingPw.set(false);
     }
   }
 

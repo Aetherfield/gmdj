@@ -89,20 +89,47 @@ export async function onRequestPatch({ request, env }) {
 
   const newRole = ROLES.includes(b.role) ? b.role : target.role;
   const newStatus = ["active", "disabled"].includes(b.status) ? b.status : target.status;
+  const newPassword = b.password !== undefined ? String(b.password) : "";
+  if (newPassword && (newPassword.length < 6 || newPassword.length > 72)) {
+    return err("新密码长度需在 6～72 位之间", 400);
+  }
   const now = nowIso();
 
-  const stmts = [
-    env.DB.prepare(`UPDATE users SET role = ?, status = ?, updated_at = ? WHERE id = ?`).bind(newRole, newStatus, now, targetId),
-  ];
+  const stmts = [];
+  if (newPassword) {
+    const pwHash = await hashPassword(newPassword);
+    stmts.push(
+      env.DB.prepare(`UPDATE users SET role = ?, status = ?, password_hash = ?, updated_at = ? WHERE id = ?`).bind(
+        newRole,
+        newStatus,
+        pwHash,
+        now,
+        targetId
+      )
+    );
+    if (targetId !== user.id) {
+      stmts.push(env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(targetId));
+    }
+  } else {
+    stmts.push(
+      env.DB.prepare(`UPDATE users SET role = ?, status = ?, updated_at = ? WHERE id = ?`).bind(
+        newRole,
+        newStatus,
+        now,
+        targetId
+      )
+    );
+  }
   if (newStatus === "disabled") {
     stmts.push(env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(targetId));
   }
   await env.DB.batch(stmts);
 
-  await writeAuditLog(env.DB, user, "user_role_update", "user", targetId, {
+  await writeAuditLog(env.DB, user, newPassword ? "user_password_update" : "user_role_update", "user", targetId, {
     email: target.email,
     before: { role: target.role, status: target.status },
     after: { role: newRole, status: newStatus },
+    password_changed: !!newPassword,
   });
 
   return json({ ok: true });

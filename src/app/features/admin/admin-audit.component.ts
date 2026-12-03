@@ -12,6 +12,7 @@ const ACTION_LABELS: Record<string, string> = {
   settings_update: '站点设置更新',
   user_create: '创建用户',
   user_role_update: '用户权限变更',
+  user_password_update: '后台重置密码',
   order_update: '订单状态更新',
 };
 
