@@ -23,11 +23,15 @@ export const CATALOG_V2_PLUS10 = [
       "• 基础保底：500 万",
       "• 炸单补偿：每炸一把加 60 万保底",
     ].join("\n"),
-    script_once: `select("difficulty", "难度选择", [
+    script_once: `select("plat", "游玩平台", ["端游", "手游"], "端游")
+
+select("difficulty", "难度选择", [
   { value: "confidential", label: "机密（不包卡）" },
   { value: "top_secret", label: "绝密（不包卡）" }
 ], "confidential")`,
-    script_changed: `if (val("difficulty") == "top_secret") {
+    script_changed: `filterHitters({ plat: val("plat") })
+
+if (val("difficulty") == "top_secret") {
   setPrice(40, "绝密（不包卡）")
 } else {
   setPrice(30, "机密（不包卡）")
@@ -51,7 +55,9 @@ export const CATALOG_V2_PLUS10 = [
       "• 基础保底：1000 万",
       "• 炸单补偿：每炸一把加 60 万保底",
     ].join("\n"),
-    script_once: `select("mode", "行动模式", [
+    script_once: `select("plat", "游玩平台", ["端游", "手游"], "端游")
+
+select("mode", "行动模式", [
   { value: "top_secret", label: "绝密（不包卡）" },
   { value: "custom_secret", label: "指定绝密（不包卡）" }
 ], "top_secret")
@@ -61,7 +67,9 @@ text("custom_map", "指定绝密地图", {
   required: true,
   visible: false
 })`,
-    script_changed: `if (val("mode") == "custom_secret") {
+    script_changed: `filterHitters({ plat: val("plat") })
+
+if (val("mode") == "custom_secret") {
   show("custom_map")
   setPrice(65, "指定绝密（不包卡）")
 } else {
@@ -89,7 +97,9 @@ text("custom_map", "指定绝密地图", {
       "三、炸单说明",
       "• 炸单规则：一把加 60 万",
     ].join("\n"),
-    script_once: `select("mode", "结单方式", [
+    script_once: `select("plat", "游玩平台", ["端游", "手游"], "端游")
+
+select("mode", "结单方式", [
   { value: "any_red", label: "任意红结（不包全卡）" },
   { value: "specific_small_red", label: "指定小红（不包全卡）" }
 ], "any_red")
@@ -99,7 +109,9 @@ text("target_item", "指定小红名称", {
   required: true,
   visible: false
 })`,
-    script_changed: `if (val("mode") == "specific_small_red") {
+    script_changed: `filterHitters({ plat: val("plat") })
+
+if (val("mode") == "specific_small_red") {
   show("target_item")
   setPrice(45, "指定小红（不包全卡）")
 } else {
@@ -127,7 +139,9 @@ text("target_item", "指定小红名称", {
       "三、炸单说明",
       "• 炸单规则：一把加 60 万",
     ].join("\n"),
-    script_once: `select("mode", "结单方式", [
+    script_once: `select("plat", "游玩平台", ["端游", "手游"], "端游")
+
+select("mode", "结单方式", [
   { value: "any_big_red", label: "任意大红（不包全卡）" },
   { value: "specific_big_red", label: "指定大红（不包全卡）" }
 ], "any_big_red")
@@ -137,7 +151,9 @@ text("target_item", "指定大红名称", {
   required: true,
   visible: false
 })`,
-    script_changed: `if (val("mode") == "specific_big_red") {
+    script_changed: `filterHitters({ plat: val("plat") })
+
+if (val("mode") == "specific_big_red") {
   show("target_item")
   setPrice(140, "指定大红（不包全卡）")
 } else {
@@ -163,10 +179,14 @@ text("target_item", "指定大红名称", {
       "二、炸单说明",
       "• 炸单一把加 60 万",
     ].join("\n"),
-    script_once: `checkbox("addons", "可选加购", [
+    script_once: `select("plat", "游玩平台", ["端游", "手游"], "端游")
+
+checkbox("addons", "可选加购", [
   { value: "room_card", label: "包房卡 (+30r)" }
 ])`,
-    script_changed: `setPrice(90, "绝航找油基础价")
+    script_changed: `filterHitters({ plat: val("plat") })
+
+setPrice(90, "绝航找油基础价")
 if (has("addons", "room_card")) {
   addPrice(30, "包房卡")
 }`,
@@ -189,10 +209,14 @@ if (has("addons", "room_card")) {
       "二、炸单说明",
       "• 炸单一把加 60 万",
     ].join("\n"),
-    script_once: `checkbox("addons", "可选加购", [
+    script_once: `select("plat", "游玩平台", ["端游", "手游"], "端游")
+
+checkbox("addons", "可选加购", [
   { value: "room_card", label: "包房卡 (+30r)" }
 ])`,
-    script_changed: `setPrice(110, "黄金矿工基础价")
+    script_changed: `filterHitters({ plat: val("plat") })
+
+setPrice(110, "黄金矿工基础价")
 if (has("addons", "room_card")) {
   addPrice(30, "包房卡")
 }`,
@@ -215,10 +239,14 @@ if (has("addons", "room_card")) {
       "二、炸单说明",
       "• 炸单一把加 60 万",
     ].join("\n"),
-    script_once: `checkbox("addons", "可选加购", [
+    script_once: `select("plat", "游玩平台", ["端游", "手游"], "端游")
+
+checkbox("addons", "可选加购", [
   { value: "room_card", label: "包房卡 (+30r)" }
 ])`,
-    script_changed: `setPrice(110, "自力更生基础价")
+    script_changed: `filterHitters({ plat: val("plat") })
+
+setPrice(110, "自力更生基础价")
 if (has("addons", "room_card")) {
   addPrice(30, "包房卡")
 }`,
@@ -240,10 +268,14 @@ if (has("addons", "room_card")) {
       "二、炸单说明",
       "• 炸单一把加 60 万",
     ].join("\n"),
-    script_once: `text("note_pref", "偏好 / 备注（选填）", {
+    script_once: `select("plat", "游玩平台", ["端游", "手游"], "端游")
+
+text("note_pref", "偏好 / 备注（选填）", {
   placeholder: "如期望上线时间、平台等"
 })`,
-    script_changed: `setPrice(130, "26年福利单")`,
+    script_changed: `filterHitters({ plat: val("plat") })
+
+setPrice(130, "26年福利单")`,
   },
   {
     title: "性价比单",
@@ -266,10 +298,14 @@ if (has("addons", "room_card")) {
       "三、炸单说明",
       "• 炸单一把加 60 万",
     ].join("\n"),
-    script_once: `text("note_pref", "偏好 / 备注（选填）", {
+    script_once: `select("plat", "游玩平台", ["端游", "手游"], "端游")
+
+text("note_pref", "偏好 / 备注（选填）", {
   placeholder: "如常用干员、上线时间等"
 })`,
-    script_changed: `setPrice(130, "性价比单")`,
+    script_changed: `filterHitters({ plat: val("plat") })
+
+setPrice(130, "性价比单")`,
   },
 ];
 
@@ -295,7 +331,7 @@ export async function ensureDynamicPackageSchema(db) {
     }
 
     const flag = await db
-      .prepare(`SELECT value FROM settings WHERE key = 'catalog_v3_scripts_seeded'`)
+      .prepare(`SELECT value FROM settings WHERE key = 'catalog_v4_plat_seeded'`)
       .first();
     if (!flag || flag.value !== "1") {
       await seedCatalogV2(db);
@@ -337,7 +373,7 @@ export async function seedCatalogV2(db) {
       .prepare(`INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('catalog_v2_plus10_seeded', '1', ?)`)
       .bind(now),
     db
-      .prepare(`INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('catalog_v3_scripts_seeded', '1', ?)`)
+      .prepare(`INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('catalog_v4_plat_seeded', '1', ?)`)
       .bind(now),
   ];
   await db.batch(stmts);
