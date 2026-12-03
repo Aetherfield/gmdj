@@ -8,6 +8,7 @@ export interface ContactDialogState {
   pkg?: PackageItem;
   selections?: Record<string, unknown>;
   optionsSummary?: string;
+  preferredHitterIds?: number[];
 }
 
 export interface TipState {
@@ -41,9 +42,10 @@ export class DialogService {
     showWechat = true,
     pkg?: PackageItem,
     selections?: Record<string, unknown>,
-    optionsSummary?: string
+    optionsSummary?: string,
+    preferredHitterIds?: number[]
   ): void {
-    this.contactDialog.set({ title, body, showWechat, pkg, selections, optionsSummary });
+    this.contactDialog.set({ title, body, showWechat, pkg, selections, optionsSummary, preferredHitterIds });
   }
 
   closeContact(): void {

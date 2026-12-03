@@ -4,9 +4,13 @@ import { randomOrderCode } from "../_lib/crypto.js";
 import { ORDER_STATUSES, PAY_STATUSES, normalizeBilibiliUrl, cleanImgUrl, nowIso } from "../_lib/validate.js";
 import { createOrderThread } from "../_lib/messages-schema.js";
 import { ensureDynamicPackageSchema, evaluatePackagePrice } from "../_lib/pricing.js";
+import { ensureOrderSettlementSchema, sanitizeOrderForRole } from "../_lib/settlement.js";
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
+  await ensureDynamicPackageSchema(env.DB);
+  await ensureOrderSettlementSchema(env.DB);
+
   const user = await getSessionUser(request, env);
   if (!user) return err("请先登录", 401);
 
@@ -26,9 +30,10 @@ export async function onRequestGet({ request, env }) {
     ordersRes = await env.DB.prepare(
       `SELECT o.*, u.display_name AS boss_name
        FROM orders o LEFT JOIN users u ON u.id = o.boss_user_id
-       WHERE o.hitter_member_id = ? ORDER BY o.id DESC LIMIT 100`
+       WHERE o.hitter_member_id = ? OR o.hitter2_member_id = ?
+       ORDER BY o.id DESC LIMIT 100`
     )
-      .bind(m.id)
+      .bind(m.id, m.id)
       .all();
   } else {
     ordersRes = await env.DB.prepare(
@@ -38,13 +43,15 @@ export async function onRequestGet({ request, env }) {
       .all();
   }
 
-  const orders = ordersRes.results || [];
+  const rawOrders = ordersRes.results || [];
+  const orders = rawOrders.map((o) => sanitizeOrderForRole(o, user.role));
+
   let events = [];
-  if (orderId && orders.some((o) => o.id === orderId)) {
+  if (orderId && rawOrders.some((o) => o.id === orderId)) {
     const ev = await env.DB.prepare(`SELECT * FROM order_events WHERE order_id = ? ORDER BY id ASC`).bind(orderId).all();
     events = ev.results || [];
-  } else if (orders.length > 0 && orders.length <= 30) {
-    const ids = orders.map((o) => o.id);
+  } else if (rawOrders.length > 0 && rawOrders.length <= 30) {
+    const ids = rawOrders.map((o) => o.id);
     const placeholders = ids.map(() => "?").join(",");
     const ev = await env.DB.prepare(`SELECT * FROM order_events WHERE order_id IN (${placeholders}) ORDER BY id ASC`)
       .bind(...ids)
@@ -58,13 +65,15 @@ export async function onRequestGet({ request, env }) {
 export async function onRequestPost({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
   await ensureDynamicPackageSchema(env.DB);
+  await ensureOrderSettlementSchema(env.DB);
+
   const user = await getSessionUser(request, env);
   if (!user) return err("请先登录", 401);
   if (!hasPerm(user, "orders:create")) return err("无权创建订单", 403);
 
   let b;
   try {
-    b = await readJson(request, 16384);
+    b = await readJson(request, 24000);
   } catch (e) {
     return err(e.message, e.status || 400);
   }
@@ -88,6 +97,59 @@ export async function onRequestPost({ request, env }) {
     return err(quote.errors.join("；") || "请检查所选单子配置", 400);
   }
 
+  // 指定打手（0~2 位；不选则记为群内抢单）
+  const rawPref = Array.isArray(b.preferred_hitter_ids) ? b.preferred_hitter_ids : [];
+  const prefIds = [
+    ...new Set(rawPref.map((x) => parseInt(x, 10)).filter((x) => Number.isInteger(x) && x > 0)),
+  ].slice(0, 2);
+
+  let prefNames = [];
+  let validPrefIds = [];
+  if (prefIds.length > 0) {
+    const ph = prefIds.map(() => "?").join(",");
+    const rows = await env.DB.prepare(
+      `SELECT id, game_id FROM members WHERE is_active = 1 AND id IN (${ph})`
+    )
+      .bind(...prefIds)
+      .all();
+    const map = new Map((rows.results || []).map((r) => [r.id, r.game_id]));
+    for (const id of prefIds) {
+      if (map.has(id)) {
+        validPrefIds.push(id);
+        prefNames.push(map.get(id));
+      }
+    }
+  }
+  const preferredSnap = prefNames.length ? prefNames.join("、") : "群内抢单";
+
+  // 静默识别 AFF 推广人（如 URL 携带 ?aff=，老板侧不显示抽成比例）
+  let affUserId = null;
+  let affName = "";
+  const rawAff = String(b.aff_code || b.aff_name || "").trim().slice(0, 64);
+  if (rawAff) {
+    if (/^\d+$/.test(rawAff)) {
+      const u = await env.DB.prepare(`SELECT id, display_name FROM users WHERE id = ? AND status = 'active'`)
+        .bind(parseInt(rawAff, 10))
+        .first();
+      if (u && u.id !== bossUserId) {
+        affUserId = u.id;
+        affName = u.display_name;
+      }
+    } else {
+      const u = await env.DB.prepare(
+        `SELECT id, display_name FROM users WHERE display_name = ? AND status = 'active' LIMIT 1`
+      )
+        .bind(rawAff)
+        .first();
+      if (u && u.id !== bossUserId) {
+        affUserId = u.id;
+        affName = u.display_name;
+      } else {
+        affName = rawAff;
+      }
+    }
+  }
+
   const orderCode = randomOrderCode();
   const baseW = parseFloat(b.base_guarantee_w ?? quote.final_guarantee_w) || 0;
   const addW = parseFloat(b.bomb_add_w ?? quote.bomb_add_w) || 0;
@@ -99,16 +161,35 @@ export async function onRequestPost({ request, env }) {
   const optionsSummary = quote.summary_text || "";
 
   const ins = await env.DB.prepare(
-    `INSERT INTO orders (order_code, package_id, package_title_snap, price_snap, boss_user_id, boss_contact, base_guarantee_w, bomb_add_w, bomb_count, current_guarantee_w, extracted_w, payment_status, status, note, options_json, options_summary, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 'unpaid', 'pending_pay', ?, ?, ?, ?, ?)`
+    `INSERT INTO orders (order_code, package_id, package_title_snap, price_snap, boss_user_id, boss_contact, base_guarantee_w, bomb_add_w, bomb_count, current_guarantee_w, extracted_w, payment_status, status, note, options_json, options_summary, preferred_hitters_json, preferred_hitters_snap, aff_user_id, aff_name, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 'unpaid', 'pending_pay', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
-    .bind(orderCode, pkg.id, pkg.title, finalPriceSnap, bossUserId, contact, baseW, addW, baseW, note, optionsJson, optionsSummary, now, now)
+    .bind(
+      orderCode,
+      pkg.id,
+      pkg.title,
+      finalPriceSnap,
+      bossUserId,
+      contact,
+      baseW,
+      addW,
+      baseW,
+      note,
+      optionsJson,
+      optionsSummary,
+      JSON.stringify(validPrefIds),
+      preferredSnap,
+      affUserId,
+      affName,
+      now,
+      now
+    )
     .run();
 
   const orderId = ins.meta.last_row_id;
   const evSummary = optionsSummary
-    ? `创建订单 ${orderCode}（${pkg.title} · ${optionsSummary} · ¥${finalPriceSnap}）`
-    : `创建订单 ${orderCode}（${pkg.title} · ¥${finalPriceSnap}）`;
+    ? `创建订单 ${orderCode}（${pkg.title} · ${optionsSummary} · ¥${finalPriceSnap} · 打手意向：${preferredSnap}）`
+    : `创建订单 ${orderCode}（${pkg.title} · ¥${finalPriceSnap} · 打手意向：${preferredSnap}）`;
   await env.DB.prepare(
     `INSERT INTO order_events (order_id, actor_user_id, actor_role, actor_name, event_type, summary, created_at)
      VALUES (?, ?, ?, ?, 'created', ?, ?)`
@@ -120,15 +201,28 @@ export async function onRequestPost({ request, env }) {
     creator: user,
     orderId,
     title: `新订单待确认：${orderCode}`,
-    body: `套餐：${pkg.title}（¥${finalPriceSnap}）${optionsSummary ? `\n已选配置：${optionsSummary}` : ""}\n联系方式：${contact || "站内账号"}\n备注：${note || "无"}`,
+    body: `套餐：${pkg.title}（¥${finalPriceSnap}）${optionsSummary ? `\n已选配置：${optionsSummary}` : ""}\n指定打手：${preferredSnap}\n联系方式：${contact || "站内账号"}\n备注：${note || "无"}`,
     extraUserIds: [bossUserId],
   });
 
-  return json({ ok: true, id: orderId, order_code: orderCode, final_price: finalPriceSnap, options_summary: optionsSummary }, 201);
+  return json(
+    {
+      ok: true,
+      id: orderId,
+      order_code: orderCode,
+      final_price: finalPriceSnap,
+      options_summary: optionsSummary,
+      preferred_hitters_snap: preferredSnap,
+    },
+    201
+  );
 }
 
 export async function onRequestPatch({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
+  await ensureDynamicPackageSchema(env.DB);
+  await ensureOrderSettlementSchema(env.DB);
+
   const user = await getSessionUser(request, env);
   if (!user) return err("请先登录", 401);
 
@@ -148,7 +242,7 @@ export async function onRequestPatch({ request, env }) {
   let isAssignedHitter = false;
   if (!canManage && hasPerm(user, "orders:event_write")) {
     const m = await env.DB.prepare(`SELECT id FROM members WHERE user_id = ? AND is_active = 1`).bind(user.id).first();
-    isAssignedHitter = !!(m && order.hitter_member_id === m.id);
+    isAssignedHitter = !!(m && (order.hitter_member_id === m.id || order.hitter2_member_id === m.id));
   }
   if (!canManage && !isAssignedHitter) {
     return err("无权操作此订单", 403);
@@ -205,14 +299,73 @@ export async function onRequestPatch({ request, env }) {
         hitterSnap = "";
       }
     }
+
+    let hitter2Id = order.hitter2_member_id ?? null;
+    let hitter2Snap = order.hitter2_name_snap || "";
+    if (b.hitter2_member_id !== undefined) {
+      hitter2Id = b.hitter2_member_id ? parseInt(b.hitter2_member_id, 10) : null;
+      if (hitter2Id && hitter2Id === hitterId) {
+        hitter2Id = null;
+        hitter2Snap = "";
+      } else if (hitter2Id) {
+        const mem2 = await env.DB.prepare(`SELECT game_id FROM members WHERE id = ? AND is_active = 1`).bind(hitter2Id).first();
+        hitter2Snap = mem2 ? mem2.game_id : "";
+      } else {
+        hitter2Snap = "";
+      }
+    }
+
+    let affUserId = order.aff_user_id ?? null;
+    let affName = order.aff_name || "";
+    let affProofText = order.aff_proof_text || "";
+    let affProofImg = order.aff_proof_img || "";
+    if (
+      b.aff_name !== undefined ||
+      b.aff_user_id !== undefined ||
+      b.aff_proof_text !== undefined ||
+      b.aff_proof_img !== undefined
+    ) {
+      affUserId = b.aff_user_id ? parseInt(b.aff_user_id, 10) : null;
+      affName = String(b.aff_name ?? affName).trim().slice(0, 64);
+      affProofText = String(b.aff_proof_text ?? affProofText).trim().slice(0, 300);
+      affProofImg = cleanImgUrl(b.aff_proof_img !== undefined ? b.aff_proof_img : affProofImg);
+      if (affUserId && !affName) {
+        const u = await env.DB.prepare(`SELECT display_name FROM users WHERE id = ?`).bind(affUserId).first();
+        if (u) affName = u.display_name;
+      }
+      if (!affName && !affUserId) {
+        affProofText = "";
+        affProofImg = "";
+      } else if (!affProofText && !affProofImg) {
+        return err("填写 AFF 推广人时，必须提交文本说明或图片证明", 400);
+      }
+    }
+
     const newStatus = ORDER_STATUSES.includes(b.status) ? b.status : order.status;
     const newPay = PAY_STATUSES.includes(b.payment_status) ? b.payment_status : order.payment_status;
     const payNote = b.payment_note !== undefined ? String(b.payment_note).trim().slice(0, 120) : order.payment_note;
 
     stmts.push(
       env.DB.prepare(
-        `UPDATE orders SET hitter_member_id=?, hitter_name_snap=?, bomb_count=?, current_guarantee_w=?, extracted_w=?, payment_status=?, payment_note=?, status=?, updated_at=? WHERE id=?`
-      ).bind(hitterId, hitterSnap, newBombCount, newGuarantee, newExtracted, newPay, payNote, newStatus, now, orderId)
+        `UPDATE orders SET hitter_member_id=?, hitter_name_snap=?, hitter2_member_id=?, hitter2_name_snap=?, aff_user_id=?, aff_name=?, aff_proof_text=?, aff_proof_img=?, bomb_count=?, current_guarantee_w=?, extracted_w=?, payment_status=?, payment_note=?, status=?, updated_at=? WHERE id=?`
+      ).bind(
+        hitterId,
+        hitterSnap,
+        hitter2Id,
+        hitter2Snap,
+        affUserId,
+        affName,
+        affProofText,
+        affProofImg,
+        newBombCount,
+        newGuarantee,
+        newExtracted,
+        newPay,
+        payNote,
+        newStatus,
+        now,
+        orderId
+      )
     );
     if (newPay !== order.payment_status || newStatus !== order.status) {
       await writeAuditLog(env.DB, user, "order_update", "order", order.order_code, {

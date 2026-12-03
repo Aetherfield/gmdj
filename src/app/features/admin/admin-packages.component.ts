@@ -7,6 +7,7 @@ import { DialogService } from '../../core/services/dialog.service';
 import { ImageUploadService } from '../../core/services/image-upload.service';
 import { ToastService } from '../../core/services/toast.service';
 import { formatPrice } from '../../core/utils/format';
+import { ScriptEditorComponent } from '../../shared/components/script-editor.component';
 
 interface PackageDraft {
   id: number;
@@ -27,7 +28,7 @@ interface PackageDraft {
 @Component({
   selector: 'app-admin-packages',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, ScriptEditorComponent],
   template: `
     <div class="adm-toolbar" style="justify-content:space-between">
       <span class="sm">共 {{ drafts().length }} 个单子/套餐</span>
@@ -158,12 +159,12 @@ interface PackageDraft {
                       <span class="code-badge once">once</span>
                       <span>首次渲染：注册表单字段、默认选项与初始可见性</span>
                     </div>
-                    <textarea
-                      class="code-area"
-                      spellcheck="false"
-                      [(ngModel)]="p.script_once"
+                    <app-script-editor
+                      mode="once"
+                      [value]="p.script_once"
+                      (valueChange)="p.script_once = $event"
                       placeholder='select("mode", "模式", ["机密", "绝密"], "机密")'
-                    ></textarea>
+                    />
                   </div>
 
                   <div class="code-pane">
@@ -171,12 +172,13 @@ interface PackageDraft {
                       <span class="code-badge changed">changed</span>
                       <span>动态响应：根据选择控制 show / hide / setOptions / setPrice / addPrice / error</span>
                     </div>
-                    <textarea
-                      class="code-area"
-                      spellcheck="false"
-                      [(ngModel)]="p.script_changed"
+                    <app-script-editor
+                      mode="changed"
+                      [value]="p.script_changed"
+                      [knownFields]="extractFieldKeys(p.script_once)"
+                      (valueChange)="p.script_changed = $event"
                       placeholder='if (val("mode") == "绝密") { setPrice(40, "绝密") } else { setPrice(30, "机密") }'
-                    ></textarea>
+                    />
                   </div>
                 </div>
 
@@ -486,6 +488,16 @@ export class AdminPackagesComponent {
     } catch (e) {
       this.toast.error((e as Error).message);
     }
+  }
+
+  extractFieldKeys(onceSrc: string): string[] {
+    const keys = new Set<string>();
+    const re = /(?:select|checkbox|text|number|notice)\(\s*["']([^"']+)["']/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(onceSrc || '')) !== null) {
+      keys.add(m[1]);
+    }
+    return [...keys];
   }
 
   priceText = formatPrice;

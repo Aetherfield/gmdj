@@ -80,6 +80,15 @@ export interface Order {
   boss_contact?: string;
   hitter_member_id?: number | null;
   hitter_name_snap?: string;
+  hitter2_member_id?: number | null;
+  hitter2_name_snap?: string;
+  preferred_hitters_json?: string;
+  preferred_hitters_snap?: string;
+  aff_user_id?: number | null;
+  aff_name?: string;
+  aff_proof_text?: string;
+  aff_proof_img?: string;
+  settlement?: OrderSettlement;
   base_guarantee_w: number;
   bomb_add_w: number;
   bomb_count: number;
@@ -240,4 +249,22 @@ export interface QuoteResponse {
   breakdown: QuoteBreakdownItem[];
   normalized_selections: Record<string, unknown>;
   summary_text: string;
+}
+
+export interface OrderSettlement {
+  gross: number;
+  platform_fee_rate: number;
+  platform_fee: number;
+  has_aff: boolean;
+  aff_user_id: number | null;
+  aff_name: string;
+  aff_proof_text: string;
+  aff_proof_img: string;
+  aff_fee_rate: number;
+  aff_fee: number;
+  hitter_pool: number;
+  per_hitter_50_50: number;
+  assigned_count: number;
+  hitter1_payout: number;
+  hitter2_payout: number;
 }

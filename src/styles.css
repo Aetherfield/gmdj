@@ -1151,3 +1151,163 @@ textarea { width: 100%; min-height: 90px; font-family: ui-monospace, Menlo, Cons
   background: rgba(245, 158, 11, .14);
   color: #d97706;
 }
+
+/* === Preferred Hitter Picker & Internal Settlement === */
+.hitter-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.hitter-pick-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s, background-color .15s;
+}
+.hitter-pick-card.on {
+  border-color: var(--ac);
+  background: rgba(47, 124, 246, .12);
+}
+.av.sm-av { width: 32px; height: 32px; font-size: 13px; }
+.hp-meta { display: grid; min-width: 0; }
+.hp-meta b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.settle-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px dashed var(--line);
+}
+.settle-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 8px;
+}
+.settle-grid span { display: block; font-size: 11px; color: var(--mut); }
+.settle-grid b { font-size: 14px; }
+.aff-proof-view {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.aff-proof-editor {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.aff-thumb {
+  width: 44px;
+  height: 34px;
+  object-fit: cover;
+  border-radius: 6px;
+  cursor: zoom-in;
+  border: 1px solid var(--line);
+}
+
+/* === VS Code-style Script Editor & IntelliSense === */
+.vsc-wrap {
+  display: flex;
+  background: #0f141a;
+  min-height: 220px;
+  position: relative;
+}
+.vsc-gutter {
+  width: 38px;
+  padding: 12px 6px;
+  text-align: right;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #546170;
+  background: #0c1015;
+  border-right: 1px solid #1e2631;
+  user-select: none;
+  overflow: hidden;
+  flex: none;
+}
+.vsc-main { flex: 1; position: relative; min-width: 0; }
+.vsc-area {
+  width: 100%;
+  min-height: 220px;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: #0f141a;
+  color: #e6edf3;
+  padding: 12px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  resize: vertical;
+  outline: none;
+  tab-size: 2;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+}
+.vsc-suggest {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  z-index: 30;
+  background: #1b222c;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+  overflow: hidden;
+  max-width: 380px;
+}
+.vsc-sug-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #e6edf3;
+  font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+.vsc-sug-item.on, .vsc-sug-item:hover { background: #264f78; color: #fff; }
+.vsc-kind {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 4px;
+  text-transform: uppercase;
+}
+.vsc-kind.k-fn { background: rgba(167, 139, 250, .22); color: #c4b5fd; }
+.vsc-kind.k-kw { background: rgba(96, 165, 250, .22); color: #93c5fd; }
+.vsc-kind.k-field { background: rgba(52, 211, 153, .22); color: #6ee7b7; }
+.vsc-kind.k-var { background: rgba(251, 191, 36, .22); color: #fcd34d; }
+.vsc-label { font-weight: 700; }
+.vsc-detail { margin-left: auto; font-family: system-ui, sans-serif; font-size: 11px; color: #9aa7b8; }
+.vsc-sug-item.on .vsc-detail { color: #dbeafe; }
+.vsc-sug-foot {
+  padding: 4px 10px;
+  font-size: 10px;
+  color: #7d8b99;
+  background: #141a22;
+  border-top: 1px solid #26303d;
+}

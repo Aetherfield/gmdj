@@ -8,7 +8,7 @@ import { ApiService } from '../../core/services/api.service';
 import { AppStoreService } from '../../core/services/app-store.service';
 import { DialogService } from '../../core/services/dialog.service';
 import { ToastService } from '../../core/services/toast.service';
-import { formatPrice, parseRuleLines } from '../../core/utils/format';
+import { formatPrice, getMemberInitial, parseRuleLines } from '../../core/utils/format';
 
 @Component({
   selector: 'app-package-detail',
@@ -155,6 +155,41 @@ import { formatPrice, parseRuleLines } from '../../core/utils/format';
           </div>
         }
 
+        <!-- Optional Preferred Hitter Picker (0~2 hitters, or group grab) -->
+        @if (store.members().length) {
+          <div class="box">
+            <div class="row" style="justify-content:space-between;margin-bottom:8px">
+              <h3 style="margin:0">指定打手（选填，最多 2 位）</h3>
+              <span class="chip" [class]="preferredHitterIds().length ? 'p' : 'n'">
+                {{ preferredHitterIds().length ? '已选 ' + preferredHitterIds().length + '/2 位' : '不选则群内抢单' }}
+              </span>
+            </div>
+            <div class="hitter-pick-grid">
+              @for (m of store.members(); track m.db_id) {
+                <button
+                  type="button"
+                  class="hitter-pick-card"
+                  [class.on]="preferredHitterIds().includes(m.db_id)"
+                  (click)="togglePreferredHitter(m.db_id)"
+                >
+                  <div
+                    class="av sm-av"
+                    [style.background-image]="m.avatar ? 'url(' + m.avatar + ')' : null"
+                  >
+                    @if (!m.avatar) {
+                      {{ memberInitial(m) }}
+                    }
+                  </div>
+                  <div class="hp-meta">
+                    <b>{{ m.id }}</b>
+                    <span class="sm">{{ m.title || m.plat || '在职打手' }}</span>
+                  </div>
+                </button>
+              }
+            </div>
+          </div>
+        }
+
         <div class="box rl">
           <h3>套餐规则</h3>
           @for (line of ruleLines(); track $index) {
@@ -193,8 +228,8 @@ import { formatPrice, parseRuleLines } from '../../core/utils/format';
   `,
 })
 export class PackageDetailComponent {
+  readonly store = inject(AppStoreService);
   private readonly route = inject(ActivatedRoute);
-  private readonly store = inject(AppStoreService);
   private readonly dialog = inject(DialogService);
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
@@ -215,6 +250,7 @@ export class PackageDetailComponent {
   );
 
   readonly selections = signal<Record<string, unknown>>({});
+  readonly preferredHitterIds = signal<number[]>([]);
   readonly quote = signal<QuoteResponse | null>(null);
   readonly quoting = signal(false);
 
@@ -224,6 +260,13 @@ export class PackageDetailComponent {
   readonly visibleFields = computed<RenderedField[]>(() =>
     (this.quote()?.fields || []).filter((f) => f.visible)
   );
+
+  readonly preferredHittersLabel = computed(() => {
+    const ids = this.preferredHitterIds();
+    if (!ids.length) return '群内抢单';
+    const map = new Map(this.store.members().map((m) => [m.db_id, m.id]));
+    return ids.map((id) => map.get(id)).filter(Boolean).join('、') || '群内抢单';
+  });
 
   readonly coverBg = computed(() => {
     const img = this.pkg()?.img;
@@ -254,11 +297,25 @@ export class PackageDetailComponent {
         if (!o?.id || o.id === this.lastPkgId) return;
         this.lastPkgId = o.id;
         this.selections.set({});
+        this.preferredHitterIds.set([]);
         this.quote.set(null);
         this.requestQuote(o.id, {});
       },
       { allowSignalWrites: true }
     );
+  }
+
+  togglePreferredHitter(dbId: number): void {
+    const cur = this.preferredHitterIds();
+    if (cur.includes(dbId)) {
+      this.preferredHitterIds.set(cur.filter((id) => id !== dbId));
+      return;
+    }
+    if (cur.length >= 2) {
+      this.toast.info('最多指定 2 位打手，请先取消一位再选');
+      return;
+    }
+    this.preferredHitterIds.set([...cur, dbId]);
   }
 
   getStringVal(key: string): string {
@@ -324,15 +381,18 @@ export class PackageDetailComponent {
     }
     const priceLabel = this.displayPrice();
     const summaryLine = q?.summary_text ? `\n已选配置：${q.summary_text}` : '';
+    const hitterLine = `\n指定打手：${this.preferredHittersLabel()}`;
     this.dialog.openContact(
       '下单 / 联系客服',
-      `${o.title}\n单价：${priceLabel}${summaryLine}\n本站不支持在线支付，可先生成站内订单号再加客服微信报单号。`,
+      `${o.title}\n单价：${priceLabel}${summaryLine}${hitterLine}\n本站不支持在线支付，可先生成站内订单号再加客服微信报单号。`,
       true,
       o,
       this.selections(),
-      q?.summary_text || ''
+      q?.summary_text || '',
+      this.preferredHitterIds()
     );
   }
 
   formatPriceFn = formatPrice;
+  memberInitial = getMemberInitial;
 }
