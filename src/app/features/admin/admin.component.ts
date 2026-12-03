@@ -7,8 +7,9 @@ import { AdminPackagesComponent } from './admin-packages.component';
 import { AdminSettingsComponent } from './admin-settings.component';
 import { AdminUsersComponent } from './admin-users.component';
 import { AdminAuditComponent } from './admin-audit.component';
+import { AdminRedeemComponent } from './admin-redeem.component';
 
-type AdminTab = 'members' | 'packages' | 'settings' | 'users' | 'audit';
+type AdminTab = 'members' | 'packages' | 'redeem' | 'settings' | 'users' | 'audit';
 
 @Component({
   selector: 'app-admin',
@@ -20,6 +21,7 @@ type AdminTab = 'members' | 'packages' | 'settings' | 'users' | 'audit';
     AdminSettingsComponent,
     AdminUsersComponent,
     AdminAuditComponent,
+    AdminRedeemComponent,
   ],
   template: `
     <div class="pg admin-pg">
@@ -63,6 +65,9 @@ type AdminTab = 'members' | 'packages' | 'settings' | 'users' | 'audit';
         @case ('packages') {
           <app-admin-packages />
         }
+        @case ('redeem') {
+          <app-admin-redeem />
+        }
         @case ('settings') {
           <app-admin-settings />
         }
@@ -86,7 +91,10 @@ export class AdminComponent {
       { key: 'members', label: '成员与考核', count: this.store.members().length },
     ];
     if (role === 'superadmin' || role === 'cs') {
-      tabs.push({ key: 'packages', label: '套餐管理', count: this.store.packages().length });
+      tabs.push(
+        { key: 'packages', label: '套餐管理', count: this.store.packages().length },
+        { key: 'redeem', label: '兑换码管理' }
+      );
     }
     if (role === 'superadmin') {
       tabs.push(

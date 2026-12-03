@@ -19,6 +19,7 @@ const ROLE_PERMS = {
     "messages:send",
     "users:manage",
     "audit:read",
+    "redeem:manage",
     "img:upload",
   ]),
   cs: new Set([
@@ -32,6 +33,7 @@ const ROLE_PERMS = {
     "messages:read",
     "messages:send",
     "img:upload",
+    "redeem:manage",
   ]),
   hitter: new Set([
     "members:write_own",

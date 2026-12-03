@@ -14,6 +14,8 @@ const ACTION_LABELS: Record<string, string> = {
   user_role_update: '用户权限变更',
   user_password_update: '后台重置密码',
   order_update: '订单状态更新',
+  redeem_batch_create: '批量创建兑换码',
+  redeem_delete: '删除兑换码',
 };
 
 @Component({

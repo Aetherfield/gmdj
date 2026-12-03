@@ -71,6 +71,10 @@ export const routes: Routes = [
       import('./features/auth/reset-password.component').then((m) => m.ResetPasswordComponent),
   },
   {
+    path: 'redeem',
+    loadComponent: () => import('./features/redeem/redeem.component').then((m) => m.RedeemComponent),
+  },
+  {
     path: 'myorders',
     canActivate: [authGuard],
     loadComponent: () => import('./features/orders/orders.component').then((m) => m.OrdersComponent),
