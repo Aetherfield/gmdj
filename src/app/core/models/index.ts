@@ -273,3 +273,33 @@ export interface OrderSettlement {
   hitter1_payout: number;
   hitter2_payout: number;
 }
+
+export type RedeemRewardType = 'discount' | 'percent' | 'guarantee' | 'gift';
+
+export interface RedeemCodeItem {
+  id: number;
+  code: string;
+  title: string;
+  reward_type: RedeemRewardType;
+  reward_value: number;
+  reward_note: string;
+  max_uses: number;
+  used_count: number;
+  status: 'active' | 'disabled';
+  expires_at: string;
+  batch_tag: string;
+  created_by_email: string;
+  created_at: string;
+}
+
+export interface RedeemClaimItem {
+  id: number;
+  code_id: number;
+  code: string;
+  user_id: number;
+  user_name: string;
+  user_email: string;
+  reward_snap: string;
+  status: 'claimed' | 'used';
+  created_at: string;
+}

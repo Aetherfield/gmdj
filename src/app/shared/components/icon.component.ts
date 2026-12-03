@@ -16,7 +16,8 @@ export type IconName =
   | 'edit'
   | 'info'
   | 'sun'
-  | 'lock';
+  | 'lock'
+  | 'gift';
 
 const ICON_PATHS: Record<IconName, string> = {
   home: 'M4 11l8-7 8 7v9H4z',
@@ -37,6 +38,7 @@ const ICON_PATHS: Record<IconName, string> = {
   info: 'M12 22a10 10 0 100-20 10 10 0 000 20zM12 16v-4M12 8h.01',
   sun: 'M12 17a5 5 0 100-10 5 5 0 000 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
   lock: 'M7 11V7a5 5 0 0110 0v4M5 11h14v10H5z',
+  gift: 'M20 12v10H4V12M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z',
 };
 
 @Component({

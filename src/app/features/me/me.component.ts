@@ -100,6 +100,15 @@ import { IconComponent } from '../../shared/components/icon.component';
               <app-icon class="m-chev" name="chevron" />
             </a>
 
+            <a class="menu-row" routerLink="/redeem">
+              <span class="m-ic" style="background:#f59e0b"><app-icon name="gift" /></span>
+              <span class="m-body">
+                <b>福利兑换码</b>
+                <span class="sm">输入 B 站宣传/活动兑换码领取福利</span>
+              </span>
+              <app-icon class="m-chev" name="chevron" />
+            </a>
+
             <a class="menu-row" routerLink="/inbox">
               <span class="m-ic" style="background:#07c160"><app-icon name="chat" /></span>
               <span class="m-body">
