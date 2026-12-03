@@ -6,6 +6,8 @@ export interface ContactDialogState {
   body: string;
   showWechat: boolean;
   pkg?: PackageItem;
+  selections?: Record<string, unknown>;
+  optionsSummary?: string;
 }
 
 export interface TipState {
@@ -33,8 +35,15 @@ export class DialogService {
 
   private tipTimer?: ReturnType<typeof setTimeout>;
 
-  openContact(title: string, body: string, showWechat = true, pkg?: PackageItem): void {
-    this.contactDialog.set({ title, body, showWechat, pkg });
+  openContact(
+    title: string,
+    body: string,
+    showWechat = true,
+    pkg?: PackageItem,
+    selections?: Record<string, unknown>,
+    optionsSummary?: string
+  ): void {
+    this.contactDialog.set({ title, body, showWechat, pkg, selections, optionsSummary });
   }
 
   closeContact(): void {

@@ -61,6 +61,11 @@ interface EventDraftState {
             <div class="sm" style="margin-top:4px">
               状态：<b>{{ orderStatusLabel(o.status) }}</b> · 付款：<b>{{ payStatusLabel(o.payment_status) }}</b> · 金额：{{ priceText(o.price_snap) }}
             </div>
+            @if (o.options_summary) {
+              <div class="sm" style="margin-top:3px;color:var(--ac)">
+                已选配置：{{ o.options_summary }}
+              </div>
+            }
 
             <div class="sm num">
               基础保底 {{ o.base_guarantee_w }}W · 炸单 {{ o.bomb_count }} 次（+{{ o.bomb_add_w }}W/次）→

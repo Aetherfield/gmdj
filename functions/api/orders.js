@@ -3,6 +3,7 @@ import { getSessionUser, hasPerm, writeAuditLog } from "../_lib/rbac.js";
 import { randomOrderCode } from "../_lib/crypto.js";
 import { ORDER_STATUSES, PAY_STATUSES, normalizeBilibiliUrl, cleanImgUrl, nowIso } from "../_lib/validate.js";
 import { createOrderThread } from "../_lib/messages-schema.js";
+import { ensureDynamicPackageSchema, evaluatePackagePrice } from "../_lib/pricing.js";
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
@@ -56,6 +57,7 @@ export async function onRequestGet({ request, env }) {
 
 export async function onRequestPost({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
+  await ensureDynamicPackageSchema(env.DB);
   const user = await getSessionUser(request, env);
   if (!user) return err("请先登录", 401);
   if (!hasPerm(user, "orders:create")) return err("无权创建订单", 403);
@@ -81,37 +83,48 @@ export async function onRequestPost({ request, env }) {
     return err("请先使用邮箱账号登录后再下单", 400);
   }
 
+  const quote = evaluatePackagePrice(pkg, b.selections || {});
+  if (!quote.ok) {
+    return err(quote.errors.join("；") || "请检查所选单子配置", 400);
+  }
+
   const orderCode = randomOrderCode();
-  const baseW = parseFloat(b.base_guarantee_w ?? pkg.base_guarantee_w) || 0;
-  const addW = parseFloat(b.bomb_add_w ?? pkg.bomb_add_w) || 0;
+  const baseW = parseFloat(b.base_guarantee_w ?? quote.final_guarantee_w) || 0;
+  const addW = parseFloat(b.bomb_add_w ?? quote.bomb_add_w) || 0;
+  const finalPriceSnap = quote.price_display;
   const now = nowIso();
   const contact = String(b.boss_contact || "").trim().slice(0, 80);
   const note = String(b.note || "").trim().slice(0, 300);
+  const optionsJson = JSON.stringify(quote.normalized_selections || {});
+  const optionsSummary = quote.summary_text || "";
 
   const ins = await env.DB.prepare(
-    `INSERT INTO orders (order_code, package_id, package_title_snap, price_snap, boss_user_id, boss_contact, base_guarantee_w, bomb_add_w, bomb_count, current_guarantee_w, extracted_w, payment_status, status, note, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 'unpaid', 'pending_pay', ?, ?, ?)`
+    `INSERT INTO orders (order_code, package_id, package_title_snap, price_snap, boss_user_id, boss_contact, base_guarantee_w, bomb_add_w, bomb_count, current_guarantee_w, extracted_w, payment_status, status, note, options_json, options_summary, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 'unpaid', 'pending_pay', ?, ?, ?, ?, ?)`
   )
-    .bind(orderCode, pkg.id, pkg.title, pkg.price, bossUserId, contact, baseW, addW, baseW, note, now, now)
+    .bind(orderCode, pkg.id, pkg.title, finalPriceSnap, bossUserId, contact, baseW, addW, baseW, note, optionsJson, optionsSummary, now, now)
     .run();
 
   const orderId = ins.meta.last_row_id;
+  const evSummary = optionsSummary
+    ? `创建订单 ${orderCode}（${pkg.title} · ${optionsSummary} · ¥${finalPriceSnap}）`
+    : `创建订单 ${orderCode}（${pkg.title} · ¥${finalPriceSnap}）`;
   await env.DB.prepare(
     `INSERT INTO order_events (order_id, actor_user_id, actor_role, actor_name, event_type, summary, created_at)
      VALUES (?, ?, ?, ?, 'created', ?, ?)`
   )
-    .bind(orderId, user.id, user.role, user.display_name || user.email, `创建订单 ${orderCode}（${pkg.title}）`, now)
+    .bind(orderId, user.id, user.role, user.display_name || user.email, evSummary, now)
     .run();
 
   await createOrderThread(env.DB, {
     creator: user,
     orderId,
     title: `新订单待确认：${orderCode}`,
-    body: `套餐：${pkg.title}（${pkg.price}）\n联系方式：${contact || "站内账号"}\n备注：${note || "无"}`,
+    body: `套餐：${pkg.title}（¥${finalPriceSnap}）${optionsSummary ? `\n已选配置：${optionsSummary}` : ""}\n联系方式：${contact || "站内账号"}\n备注：${note || "无"}`,
     extraUserIds: [bossUserId],
   });
 
-  return json({ ok: true, id: orderId, order_code: orderCode }, 201);
+  return json({ ok: true, id: orderId, order_code: orderCode, final_price: finalPriceSnap, options_summary: optionsSummary }, 201);
 }
 
 export async function onRequestPatch({ request, env }) {

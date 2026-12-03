@@ -974,3 +974,63 @@ textarea { width: 100%; min-height: 90px; font-family: ui-monospace, Menlo, Cons
 }
 .picker-item:hover { background: var(--bg); }
 .picker-item.on { background: rgba(47, 124, 246, .14); color: var(--ac); font-weight: 600; }
+
+/* === Dynamic Package Options & Quote === */
+.dyn-fields { display: grid; gap: 12px; }
+.dyn-checks { display: flex; flex-wrap: wrap; gap: 8px; }
+.dyn-check-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  transition: border-color .15s, background-color .15s;
+}
+.dyn-check-card.on { border-color: var(--ac); background: rgba(47, 124, 246, .1); color: var(--ac); }
+.dyn-check-card input { margin: 0; accent-color: var(--ac); }
+.dyn-delta { color: var(--red); font-size: 12px; }
+
+.quote-box {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.quote-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--mut);
+  padding: 2px 0;
+}
+.quote-total {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 14px;
+}
+.quote-total b { font-size: 20px; color: var(--red); }
+
+.dyn-builder {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.dyn-field-card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.dyn-opts-list { display: grid; gap: 6px; }
+.dyn-opt-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }

@@ -44,6 +44,7 @@ export interface PackageItem {
   base_guarantee_w?: number;
   bomb_add_w?: number;
   sort_order?: number;
+  options_schema?: DynamicField[];
 }
 
 export interface Member {
@@ -87,6 +88,8 @@ export interface Order {
   payment_note?: string;
   status: OrderStatus;
   note?: string;
+  options_json?: string;
+  options_summary?: string;
   created_at: string;
   updated_at: string;
 }
@@ -192,4 +195,51 @@ export interface MessagePost {
   author_role: string;
   body: string;
   created_at: string;
+}
+
+export type DynamicFieldType = 'select' | 'checkbox' | 'text' | 'number';
+
+export interface DynamicFieldOption {
+  value: string;
+  label: string;
+  price_override?: number | null;
+  price_delta?: number | null;
+  guarantee_delta_w?: number | null;
+}
+
+export interface DynamicField {
+  key: string;
+  label: string;
+  type: DynamicFieldType;
+  required?: boolean;
+  placeholder?: string;
+  default_value?: string | number | string[];
+  options?: DynamicFieldOption[];
+  min?: number;
+  max?: number;
+  unit?: string;
+  price_per_unit?: number;
+  guarantee_per_unit_w?: number;
+  show_when?: { field: string; equals: string };
+}
+
+export interface QuoteBreakdownItem {
+  label: string;
+  price_delta: number;
+  guarantee_delta_w: number;
+}
+
+export interface QuoteResponse {
+  ok: boolean;
+  errors: string[];
+  is_numeric_price: boolean;
+  base_price: number;
+  final_price: number;
+  price_display: string;
+  base_guarantee_w: number;
+  final_guarantee_w: number;
+  bomb_add_w: number;
+  breakdown: QuoteBreakdownItem[];
+  normalized_selections: Record<string, unknown>;
+  summary_text: string;
 }
