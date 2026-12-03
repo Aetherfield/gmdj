@@ -3,12 +3,11 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
-import { DynamicField, DynamicFieldOption, QuoteResponse } from '../../core/models';
+import { QuoteResponse, RenderedField } from '../../core/models';
 import { ApiService } from '../../core/services/api.service';
 import { AppStoreService } from '../../core/services/app-store.service';
 import { DialogService } from '../../core/services/dialog.service';
 import { ToastService } from '../../core/services/toast.service';
-import { evaluateConditionGroup } from '../../core/utils/conditions';
 import { formatPrice, parseRuleLines } from '../../core/utils/format';
 
 @Component({
@@ -41,95 +40,94 @@ import { formatPrice, parseRuleLines } from '../../core/utils/format';
           <div class="sm" style="margin-top:4px">{{ o.desc }}</div>
         </div>
 
-        <!-- Dynamic Options Configurator -->
-        @if (schema().length) {
+        <!-- Server-Script Driven Dynamic Form -->
+        @if (hasScript() || visibleFields().length) {
           <div class="box dyn-box">
-            <h3>选择单子配置</h3>
-            <div class="dyn-fields">
-              @for (f of visibleFields(); track f.key) {
-                <div class="field">
-                  <label>
-                    {{ f.label }}
-                    @if (f.required) {
-                      <span style="color:var(--no)">*</span>
-                    }
-                  </label>
-
-                  @if (f.type === 'select') {
-                    <select
-                      [ngModel]="getStringVal(f.key)"
-                      (ngModelChange)="setSelection(f.key, $event)"
-                    >
-                      @for (opt of visibleOptionsFor(f); track opt.value) {
-                        <option [value]="opt.value">
-                          {{ opt.label }}{{ optionPriceHint(opt) }}
-                        </option>
-                      }
-                    </select>
-                  } @else if (f.type === 'checkbox') {
-                    <div class="dyn-checks">
-                      @for (opt of visibleOptionsFor(f); track opt.value) {
-                        <label
-                          class="dyn-check-card"
-                          [class.on]="isChecked(f.key, opt.value)"
-                        >
-                          <input
-                            type="checkbox"
-                            [checked]="isChecked(f.key, opt.value)"
-                            (change)="toggleCheckbox(f.key, opt.value)"
-                          />
-                          <span>{{ opt.label }}</span>
-                          @if (opt.price_delta) {
-                            <b class="dyn-delta num">
-                              {{ opt.price_delta > 0 ? '+¥' + opt.price_delta : '-¥' + (-opt.price_delta) }}
-                            </b>
-                          }
-                          @if (opt.guarantee_delta_w) {
-                            <span class="sm num">
-                              ({{ opt.guarantee_delta_w > 0 ? '+' : '' }}{{ opt.guarantee_delta_w }}W)
-                            </span>
-                          }
-                        </label>
-                      }
-                    </div>
-                  } @else if (f.type === 'number') {
-                    <div class="row">
-                      <input
-                        type="number"
-                        [min]="f.min ?? 0"
-                        [max]="f.max ?? 999"
-                        [ngModel]="getNumberVal(f.key)"
-                        (ngModelChange)="setSelection(f.key, $event)"
-                        style="width:120px"
-                      />
-                      @if (f.unit) {
-                        <span class="sm">{{ f.unit }}</span>
-                      }
-                      @if (f.price_per_unit) {
-                        <span class="sm num">（{{ f.price_per_unit > 0 ? '+¥' : '-¥' }}{{ f.price_per_unit }} / {{ f.unit || '单位' }}）</span>
-                      }
-                    </div>
-                  } @else {
-                    <input
-                      type="text"
-                      [placeholder]="f.placeholder || '请输入' + f.label"
-                      [ngModel]="getStringVal(f.key)"
-                      (ngModelChange)="setSelection(f.key, $event)"
-                    />
-                  }
-                </div>
+            <div class="row" style="justify-content:space-between;margin-bottom:10px">
+              <h3 style="margin:0">选择单子配置</h3>
+              @if (quoting()) {
+                <span class="sm">计算中…</span>
               }
             </div>
 
-            <!-- Live Server Quote Breakdown -->
+            <div class="dyn-fields">
+              @for (f of visibleFields(); track f.key) {
+                @if (f.type === 'notice') {
+                  <div class="notice-banner" [class.warn]="f.tone === 'warn'">
+                    {{ f.label }}
+                  </div>
+                } @else {
+                  <div class="field">
+                    <label>
+                      {{ f.label }}
+                      @if (f.required) {
+                        <span style="color:var(--no)">*</span>
+                      }
+                    </label>
+
+                    @if (f.type === 'select') {
+                      <select
+                        [ngModel]="getStringVal(f.key)"
+                        (ngModelChange)="setSelection(f.key, $event)"
+                      >
+                        @for (opt of f.options || []; track opt.value) {
+                          <option [value]="opt.value">{{ opt.label }}</option>
+                        }
+                      </select>
+                    } @else if (f.type === 'checkbox') {
+                      <div class="dyn-checks">
+                        @for (opt of f.options || []; track opt.value) {
+                          <label
+                            class="dyn-check-card"
+                            [class.on]="isChecked(f.key, opt.value)"
+                          >
+                            <input
+                              type="checkbox"
+                              [checked]="isChecked(f.key, opt.value)"
+                              (change)="toggleCheckbox(f.key, opt.value)"
+                            />
+                            <span>{{ opt.label }}</span>
+                          </label>
+                        }
+                      </div>
+                    } @else if (f.type === 'number') {
+                      <div class="row">
+                        <input
+                          type="number"
+                          [min]="f.min ?? 0"
+                          [max]="f.max ?? 999"
+                          [ngModel]="getNumberVal(f.key)"
+                          (ngModelChange)="setSelection(f.key, $event)"
+                          style="width:120px"
+                        />
+                        @if (f.unit) {
+                          <span class="sm">{{ f.unit }}</span>
+                        }
+                      </div>
+                    } @else {
+                      <input
+                        type="text"
+                        [placeholder]="f.placeholder || '请输入' + f.label"
+                        [ngModel]="getStringVal(f.key)"
+                        (ngModelChange)="setSelection(f.key, $event)"
+                      />
+                    }
+                  </div>
+                }
+              }
+            </div>
+
             @if (quote(); as q) {
-              <div class="quote-box">
-                <div class="row" style="justify-content:space-between;margin-bottom:6px">
-                  <span class="sm" style="font-weight:700">服务端实时算价明细</span>
-                  @if (quoting()) {
-                    <span class="sm">计算中…</span>
+              @if (q.hints?.length) {
+                <div class="notice-banner" style="margin-top:10px">
+                  @for (h of q.hints; track $index) {
+                    <div>{{ h }}</div>
                   }
                 </div>
+              }
+
+              <div class="quote-box">
+                <div class="sm" style="font-weight:700;margin-bottom:6px">服务端实时算价明细</div>
                 @for (item of q.breakdown; track $index) {
                   <div class="quote-row num">
                     <span>{{ item.label }}</span>
@@ -212,17 +210,20 @@ export class PackageDetailComponent {
     return i >= 0 && i < list.length ? list[i] : null;
   });
 
-  readonly schema = computed<DynamicField[]>(() => this.pkg()?.options_schema || []);
+  readonly hasScript = computed(() =>
+    Boolean(this.pkg()?.script_once?.trim() || this.pkg()?.script_changed?.trim())
+  );
+
   readonly selections = signal<Record<string, unknown>>({});
   readonly quote = signal<QuoteResponse | null>(null);
   readonly quoting = signal(false);
 
   private quoteTimer?: ReturnType<typeof setTimeout>;
+  private lastPkgId: number | null = null;
 
-  readonly visibleFields = computed(() => {
-    const sel = this.selections();
-    return this.schema().filter((f) => evaluateConditionGroup(f.visible_if, f.show_when, sel));
-  });
+  readonly visibleFields = computed<RenderedField[]>(() =>
+    (this.quote()?.fields || []).filter((f) => f.visible)
+  );
 
   readonly coverBg = computed(() => {
     const img = this.pkg()?.img;
@@ -250,30 +251,14 @@ export class PackageDetailComponent {
     effect(
       () => {
         const o = this.pkg();
-        if (!o) return;
-        const init: Record<string, unknown> = {};
-        for (const f of o.options_schema || []) {
-          if (f.type === 'select') {
-            init[f.key] =
-              f.default_value !== undefined ? String(f.default_value) : f.options?.[0]?.value || '';
-          } else if (f.type === 'checkbox') {
-            init[f.key] = Array.isArray(f.default_value) ? [...f.default_value] : [];
-          } else if (f.type === 'number') {
-            init[f.key] = f.default_value !== undefined ? Number(f.default_value) : f.min ?? 0;
-          } else {
-            init[f.key] = f.default_value !== undefined ? String(f.default_value) : '';
-          }
-        }
-        this.selections.set(init);
-        this.requestQuote(o.id, init);
+        if (!o?.id || o.id === this.lastPkgId) return;
+        this.lastPkgId = o.id;
+        this.selections.set({});
+        this.quote.set(null);
+        this.requestQuote(o.id, {});
       },
       { allowSignalWrites: true }
     );
-  }
-
-  visibleOptionsFor(f: DynamicField): DynamicFieldOption[] {
-    const sel = this.selections();
-    return (f.options || []).filter((o) => evaluateConditionGroup(o.visible_if, undefined, sel));
   }
 
   getStringVal(key: string): string {
@@ -290,18 +275,7 @@ export class PackageDetailComponent {
   }
 
   setSelection(key: string, val: unknown): void {
-    const next: Record<string, unknown> = { ...this.selections(), [key]: val };
-    // Auto-fallback select fields whose currently chosen option became hidden
-    for (const f of this.schema()) {
-      if (f.type === 'select') {
-        const visOpts = (f.options || []).filter((o) =>
-          evaluateConditionGroup(o.visible_if, undefined, next)
-        );
-        if (visOpts.length && !visOpts.some((o) => o.value === String(next[f.key] ?? ''))) {
-          next[f.key] = visOpts[0].value;
-        }
-      }
-    }
+    const next = { ...this.selections(), [key]: val };
     this.selections.set(next);
     this.scheduleQuote(next);
   }
@@ -319,11 +293,10 @@ export class PackageDetailComponent {
     const pkgId = this.pkg()?.id;
     if (!pkgId) return;
     if (this.quoteTimer) clearTimeout(this.quoteTimer);
-    this.quoteTimer = setTimeout(() => this.requestQuote(pkgId, sel), 140);
+    this.quoteTimer = setTimeout(() => this.requestQuote(pkgId, sel), 120);
   }
 
-  private async requestQuote(pkgId: number | undefined, sel: Record<string, unknown>): Promise<void> {
-    if (!pkgId) return;
+  private async requestQuote(pkgId: number, sel: Record<string, unknown>): Promise<void> {
     this.quoting.set(true);
     try {
       const res = await this.api.post<QuoteResponse>('/api/quote', {
@@ -331,17 +304,14 @@ export class PackageDetailComponent {
         selections: sel,
       });
       this.quote.set(res);
+      if (res.normalized_selections) {
+        this.selections.set({ ...sel, ...res.normalized_selections });
+      }
     } catch {
       // Offline fallback
     } finally {
       this.quoting.set(false);
     }
-  }
-
-  optionPriceHint(opt: { price_override?: number | null; price_delta?: number | null }): string {
-    if (opt.price_override != null) return `（¥${opt.price_override}）`;
-    if (opt.price_delta) return opt.price_delta > 0 ? `（+¥${opt.price_delta}）` : `（-¥${-opt.price_delta}）`;
-    return '';
   }
 
   openOrderDialog(): void {

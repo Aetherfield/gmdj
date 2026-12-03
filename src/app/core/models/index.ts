@@ -44,8 +44,8 @@ export interface PackageItem {
   base_guarantee_w?: number;
   bomb_add_w?: number;
   sort_order?: number;
-  options_schema?: DynamicField[];
-  pricing_rules?: PricingRulesConfig;
+  script_once?: string;
+  script_changed?: string;
 }
 
 export interface Member {
@@ -198,70 +198,24 @@ export interface MessagePost {
   created_at: string;
 }
 
-export type DynamicFieldType = 'select' | 'checkbox' | 'text' | 'number';
-
-export type ConditionOp =
-  | 'eq'
-  | 'neq'
-  | 'includes'
-  | 'not_includes'
-  | 'gt'
-  | 'gte'
-  | 'lt'
-  | 'lte'
-  | 'filled'
-  | 'empty';
-
-export interface ConditionRule {
-  field: string;
-  op: ConditionOp;
-  value: string;
-}
-
-export interface ConditionGroup {
-  mode: 'all' | 'any';
-  rules: ConditionRule[];
-}
-
-export interface ConditionalPricingRule {
-  label: string;
-  when: ConditionGroup;
-  price_op: 'none' | 'set' | 'add' | 'sub' | 'mul';
-  price_value: string;
-  guarantee_op: 'none' | 'set' | 'add' | 'sub';
-  guarantee_value: string;
-}
-
-export interface PricingRulesConfig {
-  rules: ConditionalPricingRule[];
-  price_formula?: string;
-  guarantee_formula?: string;
-}
-
-export interface DynamicFieldOption {
+export interface RenderedFieldOption {
   value: string;
   label: string;
-  price_override?: number | null;
-  price_delta?: number | null;
-  guarantee_delta_w?: number | null;
-  visible_if?: ConditionGroup;
 }
 
-export interface DynamicField {
+export interface RenderedField {
   key: string;
   label: string;
-  type: DynamicFieldType;
-  required?: boolean;
+  type: 'select' | 'checkbox' | 'text' | 'number' | 'notice';
+  options?: RenderedFieldOption[];
   placeholder?: string;
-  default_value?: string | number | string[];
-  options?: DynamicFieldOption[];
+  required: boolean;
+  visible: boolean;
+  default_value?: unknown;
   min?: number;
   max?: number;
   unit?: string;
-  price_per_unit?: number;
-  guarantee_per_unit_w?: number;
-  visible_if?: ConditionGroup;
-  show_when?: { field: string; equals: string };
+  tone?: 'info' | 'warn';
 }
 
 export interface QuoteBreakdownItem {
@@ -273,7 +227,7 @@ export interface QuoteBreakdownItem {
 export interface QuoteResponse {
   ok: boolean;
   errors: string[];
-  formula_error?: string;
+  script_error?: string;
   is_numeric_price: boolean;
   base_price: number;
   final_price: number;
@@ -281,8 +235,8 @@ export interface QuoteResponse {
   base_guarantee_w: number;
   final_guarantee_w: number;
   bomb_add_w: number;
-  visible_fields?: string[];
-  visible_options?: Record<string, string[]>;
+  fields: RenderedField[];
+  hints?: string[];
   breakdown: QuoteBreakdownItem[];
   normalized_selections: Record<string, unknown>;
   summary_text: string;

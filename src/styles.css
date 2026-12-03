@@ -1071,3 +1071,83 @@ textarea { width: 100%; min-height: 90px; font-family: ui-monospace, Menlo, Cons
   background: var(--bg);
   border: 1px solid var(--ac);
 }
+
+/* === Unified Split Code Editor (once / changed) === */
+.code-box {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #2b3440;
+  background: #0f141a;
+  display: grid;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 820px) {
+  .code-box { grid-template-columns: 1fr 1fr; }
+  .code-pane + .code-pane { border-left: 1px solid #2b3440; border-top: 0; }
+}
+.code-pane { display: flex; flex-direction: column; min-width: 0; }
+.code-pane + .code-pane { border-top: 1px solid #2b3440; }
+.code-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #171e27;
+  color: #9aa7b8;
+  font-size: 12px;
+  border-bottom: 1px solid #242d38;
+}
+.code-badge {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 6px;
+}
+.code-badge.once { background: rgba(47, 124, 246, .22); color: #7bb2ff; }
+.code-badge.changed { background: rgba(16, 185, 129, .22); color: #5eead4; }
+.code-area {
+  width: 100%;
+  min-height: 210px;
+  border: 0;
+  border-radius: 0;
+  background: #0f141a;
+  color: #e6edf3;
+  padding: 12px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  resize: vertical;
+  outline: none;
+  tab-size: 2;
+}
+.script-docs {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.65;
+  display: grid;
+  gap: 4px;
+}
+.script-docs code {
+  background: var(--card);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11px;
+}
+.notice-banner {
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: rgba(47, 124, 246, .1);
+  color: var(--ac);
+}
+.notice-banner.warn {
+  background: rgba(245, 158, 11, .14);
+  color: #d97706;
+}

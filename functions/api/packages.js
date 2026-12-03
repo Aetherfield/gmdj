@@ -1,7 +1,7 @@
 import { json, err, readJson } from "../_lib/http.js";
 import { getSessionUser, hasPerm, writeAuditLog } from "../_lib/rbac.js";
 import { cleanImgUrl, nowIso } from "../_lib/validate.js";
-import { ensureDynamicPackageSchema, sanitizeOptionsSchema, sanitizePricingRules, seedCatalogV2 } from "../_lib/pricing.js";
+import { ensureDynamicPackageSchema, seedCatalogV2 } from "../_lib/pricing.js";
 
 export async function onRequestPost({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
@@ -19,18 +19,18 @@ export async function onRequestPost({ request, env }) {
 
   if (b.action === "reset_catalog_v2") {
     await seedCatalogV2(env.DB);
-    await writeAuditLog(env.DB, user, "package_catalog_reset", "package", "all", { catalog: "v2_plus10" });
-    return json({ ok: true, message: "已重置为新版 +10 元价目表" });
+    await writeAuditLog(env.DB, user, "package_catalog_reset", "package", "all", { catalog: "v3_scripts" });
+    return json({ ok: true, message: "已重置为新版 +10 元脚本价目表" });
   }
 
   const title = String(b.title || "").trim();
   if (!title) return err("套餐名称不能为空", 400);
   const now = nowIso();
-  const schema = sanitizeOptionsSchema(b.options_schema || b.options_schema_json || []);
-  const pricingRules = sanitizePricingRules(b.pricing_rules || b.pricing_rules_json || {});
+  const scriptOnce = String(b.script_once || "").slice(0, 12000);
+  const scriptChanged = String(b.script_changed || "").slice(0, 12000);
 
   const res = await env.DB.prepare(
-    `INSERT INTO packages (title, tag, description, price, old_price, status, img, rules, base_guarantee_w, bomb_add_w, sort_order, options_schema_json, pricing_rules_json, created_at, updated_at)
+    `INSERT INTO packages (title, tag, description, price, old_price, status, img, rules, base_guarantee_w, bomb_add_w, sort_order, script_once, script_changed, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
@@ -45,8 +45,8 @@ export async function onRequestPost({ request, env }) {
       parseFloat(b.base_guarantee_w) || 0,
       parseFloat(b.bomb_add_w) || 0,
       parseInt(b.sort_order, 10) || 0,
-      JSON.stringify(schema),
-      JSON.stringify(pricingRules),
+      scriptOnce,
+      scriptChanged,
       now,
       now
     )
@@ -73,11 +73,11 @@ export async function onRequestPut({ request, env }) {
   if (!id) return err("缺少套餐 ID", 400);
   const title = String(b.title || "").trim();
   if (!title) return err("套餐名称不能为空", 400);
-  const schema = sanitizeOptionsSchema(b.options_schema || b.options_schema_json || []);
-  const pricingRules = sanitizePricingRules(b.pricing_rules || b.pricing_rules_json || {});
+  const scriptOnce = String(b.script_once || "").slice(0, 12000);
+  const scriptChanged = String(b.script_changed || "").slice(0, 12000);
 
   await env.DB.prepare(
-    `UPDATE packages SET title=?, tag=?, description=?, price=?, old_price=?, status=?, img=?, rules=?, base_guarantee_w=?, bomb_add_w=?, sort_order=?, options_schema_json=?, pricing_rules_json=?, updated_at=? WHERE id=?`
+    `UPDATE packages SET title=?, tag=?, description=?, price=?, old_price=?, status=?, img=?, rules=?, base_guarantee_w=?, bomb_add_w=?, sort_order=?, script_once=?, script_changed=?, updated_at=? WHERE id=?`
   )
     .bind(
       title,
@@ -91,8 +91,8 @@ export async function onRequestPut({ request, env }) {
       parseFloat(b.base_guarantee_w) || 0,
       parseFloat(b.bomb_add_w) || 0,
       parseInt(b.sort_order, 10) || 0,
-      JSON.stringify(schema),
-      JSON.stringify(pricingRules),
+      scriptOnce,
+      scriptChanged,
       nowIso(),
       id
     )
