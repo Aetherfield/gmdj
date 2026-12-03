@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AppStoreService } from '../../core/services/app-store.service';
@@ -140,6 +140,81 @@ import { IconComponent } from '../../shared/components/icon.component';
             </div>
           </div>
         }
+
+        @if (store.user(); as u) {
+          @if (u.id > 0) {
+            <div class="menu-section">
+              <div class="menu-label">账号与安全</div>
+              <div class="menu-group">
+                <button type="button" class="menu-row" (click)="toggleChangePw()">
+                  <span class="m-ic" style="background:#6366f1"><app-icon name="lock" /></span>
+                  <span class="m-body">
+                    <b>修改登录密码</b>
+                    <span class="sm">需验证绑定邮箱 {{ u.email }}</span>
+                  </span>
+                  <app-icon class="m-chev" name="chevron" />
+                </button>
+              </div>
+
+              @if (showChangePw()) {
+                <form class="box" style="margin-top:8px;display:grid;gap:10px" (ngSubmit)="submitChangePw()">
+                  <div class="sm">验证码将发送至当前绑定邮箱：<b>{{ u.email }}</b></div>
+                  <div class="code-row">
+                    <input
+                      name="pwCode"
+                      inputmode="numeric"
+                      maxlength="6"
+                      required
+                      placeholder="输入 6 位邮箱验证码"
+                      [(ngModel)]="pwCode"
+                    />
+                    <button
+                      type="button"
+                      class="btn code-btn"
+                      [disabled]="sendingPwCode() || pwCountdown() > 0"
+                      (click)="sendPwCode()"
+                    >
+                      {{ pwCountdown() > 0 ? pwCountdown() + 's' : sendingPwCode() ? '发送中…' : '获取验证码' }}
+                    </button>
+                  </div>
+                  <div class="pwd-wrap">
+                    <input
+                      name="newPw"
+                      [type]="showPwText() ? 'text' : 'password'"
+                      required
+                      minlength="6"
+                      autocomplete="new-password"
+                      placeholder="输入新密码（至少 6 位）"
+                      [(ngModel)]="newPw"
+                    />
+                    <button
+                      type="button"
+                      class="pwd-eye"
+                      [attr.aria-label]="showPwText() ? '隐藏密码' : '显示密码'"
+                      (click)="showPwText.set(!showPwText())"
+                    >
+                      <app-icon [name]="showPwText() ? 'eye-off' : 'eye'" />
+                    </button>
+                  </div>
+                  <input
+                    name="confirmNewPw"
+                    [type]="showPwText() ? 'text' : 'password'"
+                    required
+                    autocomplete="new-password"
+                    placeholder="再次确认新密码"
+                    [(ngModel)]="confirmNewPw"
+                  />
+                  <div class="row" style="justify-content:flex-end">
+                    <button type="button" class="btn sm" (click)="showChangePw.set(false)">取消</button>
+                    <button type="submit" class="btn pri sm" [disabled]="savingPw()">
+                      {{ savingPw() ? '提交中…' : '确认修改密码' }}
+                    </button>
+                  </div>
+                </form>
+              }
+            </div>
+          }
+        }
       }
 
       <!-- General Services -->
@@ -203,7 +278,7 @@ import { IconComponent } from '../../shared/components/icon.component';
     </div>
   `,
 })
-export class MeComponent {
+export class MeComponent implements OnDestroy {
   readonly store = inject(AppStoreService);
   readonly theme = inject(ThemeService);
   private readonly auth = inject(AuthService);
@@ -213,6 +288,17 @@ export class MeComponent {
   readonly editingName = signal(false);
   readonly savingName = signal(false);
   draftName = '';
+
+  // Change password with email verification
+  readonly showChangePw = signal(false);
+  readonly showPwText = signal(false);
+  readonly sendingPwCode = signal(false);
+  readonly savingPw = signal(false);
+  readonly pwCountdown = signal(0);
+  pwCode = '';
+  newPw = '';
+  confirmNewPw = '';
+  private pwTimer?: ReturnType<typeof setInterval>;
 
   readonly themeOptions: { value: ThemeMode; label: string }[] = [
     { value: 'system', label: '自动' },
@@ -255,6 +341,68 @@ export class MeComponent {
     }
   }
 
+  toggleChangePw(): void {
+    this.showChangePw.update((v) => !v);
+    this.pwCode = '';
+    this.newPw = '';
+    this.confirmNewPw = '';
+  }
+
+  async sendPwCode(): Promise<void> {
+    const email = this.store.user()?.email;
+    if (!email) return;
+    this.sendingPwCode.set(true);
+    try {
+      const msg = await this.auth.sendCode(email, 'reset');
+      this.toast.success(msg);
+      if (this.pwTimer) clearInterval(this.pwTimer);
+      this.pwCountdown.set(60);
+      this.pwTimer = setInterval(() => {
+        this.pwCountdown.update((v) => {
+          if (v <= 1) {
+            if (this.pwTimer) clearInterval(this.pwTimer);
+            return 0;
+          }
+          return v - 1;
+        });
+      }, 1000);
+    } catch (e) {
+      this.toast.error((e as Error).message);
+    } finally {
+      this.sendingPwCode.set(false);
+    }
+  }
+
+  async submitChangePw(): Promise<void> {
+    const email = this.store.user()?.email;
+    if (!email) return;
+    if (!/^\d{6}$/.test(this.pwCode.trim())) {
+      this.toast.error('请输入 6 位邮箱验证码');
+      return;
+    }
+    if (this.newPw.length < 6) {
+      this.toast.error('新密码长度至少 6 位');
+      return;
+    }
+    if (this.newPw !== this.confirmNewPw) {
+      this.toast.error('两次输入的新密码不一致');
+      return;
+    }
+    this.savingPw.set(true);
+    try {
+      const msg = await this.auth.resetPassword(email, this.pwCode, this.newPw);
+      this.toast.success(msg);
+      this.showChangePw.set(false);
+      this.pwCode = '';
+      this.newPw = '';
+      this.confirmNewPw = '';
+    } catch (e) {
+      this.toast.error((e as Error).message);
+    } finally {
+      this.savingPw.set(false);
+    }
+  }
+
   openContact(): void {
     this.dialog.openContact('联系客服', '本站不支持在线支付，加客服微信沟通。', true);
   }
@@ -266,5 +414,9 @@ export class MeComponent {
   async logout(): Promise<void> {
     await this.auth.logout();
     this.toast.info('已退出登录');
+  }
+
+  ngOnDestroy(): void {
+    if (this.pwTimer) clearInterval(this.pwTimer);
   }
 }
