@@ -46,10 +46,14 @@ import { MemberChipsComponent } from '../../shared/components/member-chips.compo
 
         <div class="box">
           <h3>战绩</h3>
-          <div class="st3 num">
+          <div class="st4 num">
             <div>
-              <b>{{ f1(m.kdN) }}|{{ f1(m.kdC) }}|{{ f1(m.kdT) }}</b>
-              <span>KD</span>
+              <b>{{ f1(m.kdT) }}</b>
+              <span>绝密KD</span>
+            </div>
+            <div>
+              <b>{{ f1(m.kdC) }}</b>
+              <span>机密KD</span>
             </div>
             <div>
               <b>{{ lossText(m.loss) }}</b>

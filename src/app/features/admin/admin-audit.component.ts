@@ -10,6 +10,7 @@ const ACTION_LABELS: Record<string, string> = {
   package_create: '新增套餐',
   package_delete: '删除套餐',
   settings_update: '站点设置更新',
+  user_create: '创建用户',
   user_role_update: '用户权限变更',
   order_update: '订单状态更新',
 };

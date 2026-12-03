@@ -14,7 +14,7 @@ import {
 } from '../../core/utils/format';
 import { MemberChipsComponent } from '../../shared/components/member-chips.component';
 
-type SortKey = 'kdT' | 'loss' | 'evac' | 'id';
+type SortKey = 'kdT' | 'kdC' | 'loss' | 'evac' | 'id';
 
 @Component({
   selector: 'app-members',
@@ -22,7 +22,7 @@ type SortKey = 'kdT' | 'loss' | 'evac' | 'id';
   imports: [FormsModule, RouterLink, MemberChipsComponent],
   template: `
     <div class="pg">
-      <h2 style="margin-top:6px">员工列表</h2>
+      <h2 style="margin-top:6px">员工排行</h2>
       @if (lastUpdated()) {
         <div class="sm" style="margin:-6px 0 8px">战绩最近更新：{{ lastUpdated() }}</div>
       }
@@ -57,8 +57,11 @@ type SortKey = 'kdT' | 'loss' | 'evac' | 'id';
       </div>
 
       <div class="member-list-grid" style="margin-top:10px">
-        @for (item of sortedMembers(); track item.member.db_id) {
+        @for (item of sortedMembers(); track item.member.db_id; let rank = $index) {
           <div class="mc" [routerLink]="['/player', item.index]">
+            <div class="rank-badge num" [class]="'r-' + (rank < 3 ? rank + 1 : 'other')">
+              {{ rank + 1 }}
+            </div>
             <div
               class="av"
               [style.background-image]="item.member.avatar ? 'url(' + item.member.avatar + ')' : null"
@@ -79,7 +82,7 @@ type SortKey = 'kdT' | 'loss' | 'evac' | 'id';
               </div>
               <app-member-chips [member]="item.member" />
               <div class="kd num">
-                KD {{ f1(item.member.kdN) }}|{{ f1(item.member.kdC) }}|{{ f1(item.member.kdT) }}
+                绝密 {{ f1(item.member.kdT) }} <span class="sm">|</span> 机密 {{ f1(item.member.kdC) }}
               </div>
               <div class="sm num">
                 战损比 {{ lossText(item.member.loss) }}　撤离率 {{ f1(item.member.evac) }}%
@@ -115,7 +118,8 @@ export class MembersComponent {
   readonly copiedId = signal<string>('');
 
   readonly sortOptions: { key: SortKey; label: string }[] = [
-    { key: 'kdT', label: 'KD' },
+    { key: 'kdT', label: '绝密KD' },
+    { key: 'kdC', label: '机密KD' },
     { key: 'loss', label: '战损比' },
     { key: 'evac', label: '撤离率' },
     { key: 'id', label: '名称' },

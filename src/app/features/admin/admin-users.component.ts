@@ -11,7 +11,7 @@ import { ROLE_LABELS } from '../../core/utils/format';
   imports: [FormsModule],
   template: `
     <div class="adm-toolbar">
-      <div class="sb" style="flex:1">
+      <div class="sb" style="flex:1;min-width:180px">
         <input
           type="search"
           placeholder="搜索昵称 / 邮箱 / 绑定打手"
@@ -19,8 +19,56 @@ import { ROLE_LABELS } from '../../core/utils/format';
           (ngModelChange)="query.set($event)"
         />
       </div>
-      <button type="button" class="btn sm" (click)="load()">刷新</button>
+      <div class="row">
+        <button type="button" class="btn sm" (click)="load()">刷新</button>
+        <button type="button" class="btn pri sm" (click)="showCreate.set(!showCreate())">
+          {{ showCreate() ? '收起表单' : '+ 创建用户' }}
+        </button>
+      </div>
     </div>
+
+    @if (showCreate()) {
+      <form class="adm-card expanded" style="margin-bottom:12px" (ngSubmit)="createUser()">
+        <div class="adm-card-body" style="border-top:0">
+          <div class="section-cap">创建新用户（免邮箱验证，直接生效）</div>
+          <div class="form-grid">
+            <label class="field-sm">
+              <span>邮箱 *</span>
+              <input name="email" type="email" required [(ngModel)]="newEmail" placeholder="name@example.com" />
+            </label>
+            <label class="field-sm">
+              <span>昵称（选填）</span>
+              <input name="displayName" maxlength="32" [(ngModel)]="newDisplayName" placeholder="留空取邮箱前缀" />
+            </label>
+            <label class="field-sm">
+              <span>初始密码 *（6位以上）</span>
+              <input name="password" type="password" required minlength="6" [(ngModel)]="newPassword" placeholder="至少 6 位" />
+            </label>
+            <label class="field-sm">
+              <span>角色</span>
+              <select name="role" [(ngModel)]="newRole">
+                @for (r of roles; track r) {
+                  <option [value]="r">{{ roleLabel(r) }}</option>
+                }
+              </select>
+            </label>
+            <label class="field-sm">
+              <span>状态</span>
+              <select name="status" [(ngModel)]="newStatus">
+                <option value="active">正常</option>
+                <option value="disabled">停用</option>
+              </select>
+            </label>
+          </div>
+          <div class="adm-card-foot">
+            <button type="submit" class="btn pri sm" [disabled]="creating()">
+              {{ creating() ? '创建中…' : '确认创建' }}
+            </button>
+            <button type="button" class="btn sm" (click)="showCreate.set(false)">取消</button>
+          </div>
+        </div>
+      </form>
+    }
 
     <div class="chips" style="margin-bottom:12px">
       <button type="button" [class.on]="roleFilter() === ''" (click)="roleFilter.set('')">全部</button>
@@ -95,6 +143,15 @@ export class AdminUsersComponent implements OnInit {
   readonly roleFilter = signal<string>('');
   readonly roles: Role[] = ['superadmin', 'cs', 'hitter', 'boss'];
 
+  // Create user form
+  readonly showCreate = signal(false);
+  readonly creating = signal(false);
+  newEmail = '';
+  newDisplayName = '';
+  newPassword = '';
+  newRole: Role = 'hitter';
+  newStatus: 'active' | 'disabled' = 'active';
+
   readonly filteredUsers = computed(() => {
     const q = this.query().trim().toLowerCase();
     const rf = this.roleFilter();
@@ -121,6 +178,37 @@ export class AdminUsersComponent implements OnInit {
       this.error.set((e as Error).message);
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  async createUser(): Promise<void> {
+    if (!this.newEmail.trim() || !this.newEmail.includes('@')) {
+      this.toast.error('请输入有效的邮箱地址');
+      return;
+    }
+    if (this.newPassword.length < 6) {
+      this.toast.error('密码长度至少 6 位');
+      return;
+    }
+    this.creating.set(true);
+    try {
+      await this.api.post('/api/users', {
+        email: this.newEmail.trim(),
+        display_name: this.newDisplayName.trim(),
+        password: this.newPassword,
+        role: this.newRole,
+        status: this.newStatus,
+      });
+      this.newEmail = '';
+      this.newDisplayName = '';
+      this.newPassword = '';
+      this.showCreate.set(false);
+      this.toast.success('用户已创建');
+      await this.load();
+    } catch (e) {
+      this.toast.error((e as Error).message);
+    } finally {
+      this.creating.set(false);
     }
   }
 
