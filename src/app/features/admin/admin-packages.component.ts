@@ -1,5 +1,6 @@
 import { Component, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DynamicField, DynamicFieldType } from '../../core/models';
 import { ApiService } from '../../core/services/api.service';
 import { AppStoreService } from '../../core/services/app-store.service';
 import { DialogService } from '../../core/services/dialog.service';
@@ -19,6 +20,7 @@ interface PackageDraft {
   img: string;
   desc: string;
   rules: string;
+  options_schema: DynamicField[];
 }
 
 @Component({
@@ -27,10 +29,15 @@ interface PackageDraft {
   imports: [FormsModule],
   template: `
     <div class="adm-toolbar" style="justify-content:space-between">
-      <span class="sm">共 {{ drafts().length }} 个套餐</span>
-      <button type="button" class="btn pri" [disabled]="creating()" (click)="addPackage()">
-        {{ creating() ? '创建中…' : '+ 新增套餐' }}
-      </button>
+      <span class="sm">共 {{ drafts().length }} 个单子/套餐</span>
+      <div class="row">
+        <button type="button" class="btn sm" [disabled]="resetting()" (click)="resetCatalogV2()">
+          {{ resetting() ? '同步中…' : '恢复 +10元 新版价目表' }}
+        </button>
+        <button type="button" class="btn pri" [disabled]="creating()" (click)="addPackage()">
+          {{ creating() ? '创建中…' : '+ 新增套餐' }}
+        </button>
+      </div>
     </div>
 
     <div class="adm-list">
@@ -54,6 +61,9 @@ interface PackageDraft {
                 <span class="chip" [class]="p.status === 'on' ? 'g' : 'n'">
                   {{ p.status === 'on' ? '接单中' : '暂不接' }}
                 </span>
+                @if (p.options_schema.length) {
+                  <span class="chip p">{{ p.options_schema.length }} 个动态项</span>
+                }
               </div>
               <div class="sm num">
                 {{ priceText(p.price) }} · 基础保底 {{ p.base_guarantee_w }}W · 每炸 +{{ p.bomb_add_w }}W
@@ -101,8 +111,8 @@ interface PackageDraft {
 
               <div class="form-grid">
                 <label class="field-sm"><span>套餐名称</span><input [(ngModel)]="p.title" /></label>
-                <label class="field-sm"><span>分类标签</span><input [(ngModel)]="p.tag" placeholder="如：护航 / 跑刀" /></label>
-                <label class="field-sm"><span>价格</span><input [(ngModel)]="p.price" placeholder="数字或面议" /></label>
+                <label class="field-sm"><span>分类标签</span><input [(ngModel)]="p.tag" placeholder="如：保底单 / 赌红单 / 特色小单" /></label>
+                <label class="field-sm"><span>基础价格</span><input [(ngModel)]="p.price" placeholder="数字或面议" /></label>
                 <label class="field-sm"><span>原价（划线价）</span><input [(ngModel)]="p.old" /></label>
                 <label class="field-sm"><span>基础保底 (W)</span><input type="number" [(ngModel)]="p.base_guarantee_w" /></label>
                 <label class="field-sm"><span>每炸加保底 (W)</span><input type="number" [(ngModel)]="p.bomb_add_w" /></label>
@@ -115,6 +125,89 @@ interface PackageDraft {
                 </label>
                 <label class="field-sm span-full"><span>一句话简介</span><input [(ngModel)]="p.desc" /></label>
                 <label class="field-sm span-full"><span>详细规则</span><textarea [(ngModel)]="p.rules"></textarea></label>
+              </div>
+
+              <!-- Dynamic Options Schema Builder -->
+              <div class="dyn-builder">
+                <div class="row" style="justify-content:space-between;margin-bottom:8px">
+                  <div class="section-cap" style="margin:0">
+                    动态单子配置（下拉框 / 多选框 / 填空，服务端自动算价）
+                  </div>
+                  <div class="row" style="gap:6px">
+                    <button type="button" class="btn sm" (click)="addField(p, 'select')">+ 下拉框</button>
+                    <button type="button" class="btn sm" (click)="addField(p, 'checkbox')">+ 多选框</button>
+                    <button type="button" class="btn sm" (click)="addField(p, 'text')">+ 文本填空</button>
+                    <button type="button" class="btn sm" (click)="addField(p, 'number')">+ 数字填空</button>
+                  </div>
+                </div>
+
+                @for (f of p.options_schema; track $index; let fi = $index) {
+                  <div class="dyn-field-card">
+                    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+                      <span class="chip p">{{ fieldTypeLabel(f.type) }}</span>
+                      <button type="button" class="btn sm danger" (click)="removeField(p, fi)">删除字段</button>
+                    </div>
+
+                    <div class="form-grid">
+                      <label class="field-sm"><span>显示标题</span><input [(ngModel)]="f.label" /></label>
+                      <label class="field-sm"><span>字段键名 (英文)</span><input [(ngModel)]="f.key" /></label>
+                      <label class="field-sm">
+                        <span>是否必填</span>
+                        <select [(ngModel)]="f.required">
+                          <option [ngValue]="false">选填</option>
+                          <option [ngValue]="true">必填</option>
+                        </select>
+                      </label>
+                      @if (f.type === 'text') {
+                        <label class="field-sm span-full">
+                          <span>输入框提示语</span>
+                          <input [(ngModel)]="f.placeholder" placeholder="如：请填写指定大红名称" />
+                        </label>
+                      }
+                      @if (f.type === 'number') {
+                        <label class="field-sm"><span>单位</span><input [(ngModel)]="f.unit" placeholder="如：把 / 个" /></label>
+                        <label class="field-sm"><span>每单位加价(¥)</span><input type="number" [(ngModel)]="f.price_per_unit" /></label>
+                        <label class="field-sm"><span>每单位保底变动(W)</span><input type="number" [(ngModel)]="f.guarantee_per_unit_w" /></label>
+                      }
+                    </div>
+
+                    @if (f.type === 'select' || f.type === 'checkbox') {
+                      <div class="dyn-opts-list">
+                        <div class="row" style="justify-content:space-between;margin:8px 0 6px">
+                          <span class="sm" style="font-weight:600">可选项列表（填「覆盖单价」将替换基础价，填「加价」将累加）</span>
+                          <button type="button" class="btn sm" (click)="addOption(f)">+ 添加选项</button>
+                        </div>
+                        @for (opt of f.options || []; track $index; let oi = $index) {
+                          <div class="dyn-opt-row">
+                            <input [(ngModel)]="opt.label" placeholder="选项名称（如：绝密）" style="flex:2;min-width:110px" />
+                            <input [(ngModel)]="opt.value" placeholder="值 (英文)" style="flex:1;min-width:80px" />
+                            <input
+                              type="number"
+                              [(ngModel)]="opt.price_override"
+                              placeholder="覆盖价¥"
+                              style="width:88px"
+                            />
+                            <input
+                              type="number"
+                              [(ngModel)]="opt.price_delta"
+                              placeholder="加价¥"
+                              style="width:80px"
+                            />
+                            <input
+                              type="number"
+                              [(ngModel)]="opt.guarantee_delta_w"
+                              placeholder="保底±W"
+                              style="width:84px"
+                            />
+                            <button type="button" class="btn sm" (click)="removeOption(f, oi)">×</button>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                } @empty {
+                  <div class="sm" style="padding:8px 0">当前无动态选项（按固定基础价下单）。</div>
+                }
               </div>
 
               <div class="adm-card-foot">
@@ -147,6 +240,7 @@ export class AdminPackagesComponent {
   readonly drafts = signal<PackageDraft[]>([]);
   readonly expandedId = signal<number | null>(null);
   readonly creating = signal(false);
+  readonly resetting = signal(false);
   readonly savingId = signal<number | null>(null);
   readonly uploadingId = signal<number | null>(null);
 
@@ -169,6 +263,7 @@ export class AdminPackagesComponent {
               img: p.img || '',
               desc: p.desc || '',
               rules: p.rules || '',
+              options_schema: JSON.parse(JSON.stringify(p.options_schema || [])),
             }))
         );
       },
@@ -180,6 +275,51 @@ export class AdminPackagesComponent {
     this.expandedId.update((cur) => (cur === id ? null : id));
   }
 
+  addField(p: PackageDraft, type: DynamicFieldType): void {
+    const idx = p.options_schema.length + 1;
+    const field: DynamicField = {
+      key: `field_${idx}`,
+      label:
+        type === 'select'
+          ? '档位选择'
+          : type === 'checkbox'
+            ? '附加项'
+            : type === 'number'
+              ? '数量'
+              : '填写说明',
+      type,
+      required: type === 'select',
+    };
+    if (type === 'select' || type === 'checkbox') {
+      field.options = [{ value: 'opt_1', label: '选项 1', price_delta: 0 }];
+    }
+    p.options_schema.push(field);
+  }
+
+  removeField(p: PackageDraft, idx: number): void {
+    p.options_schema.splice(idx, 1);
+  }
+
+  addOption(f: DynamicField): void {
+    if (!f.options) f.options = [];
+    const n = f.options.length + 1;
+    f.options.push({ value: `opt_${n}`, label: `选项 ${n}` });
+  }
+
+  removeOption(f: DynamicField, idx: number): void {
+    f.options?.splice(idx, 1);
+  }
+
+  fieldTypeLabel(t: DynamicFieldType): string {
+    return t === 'select'
+      ? '下拉单选'
+      : t === 'checkbox'
+        ? '多选加购'
+        : t === 'number'
+          ? '数字填空'
+          : '文本填空';
+  }
+
   async addPackage(): Promise<void> {
     this.creating.set(true);
     try {
@@ -187,6 +327,7 @@ export class AdminPackagesComponent {
         title: '新套餐',
         price: '面议',
         status: 'on',
+        options_schema: [],
       });
       await this.store.bootstrap();
       if (res.id) this.expandedId.set(res.id);
@@ -195,6 +336,27 @@ export class AdminPackagesComponent {
       this.toast.error((e as Error).message);
     } finally {
       this.creating.set(false);
+    }
+  }
+
+  async resetCatalogV2(): Promise<void> {
+    const ok = await this.dialog.confirm({
+      title: '同步新版 +10 元价目表',
+      message: '将使用新版 9 个单子（含动态选项与 +10 元价格）替换当前套餐列表，历史订单快照不受影响。确定继续吗？',
+      confirmText: '确认同步',
+      danger: true,
+    });
+    if (!ok) return;
+    this.resetting.set(true);
+    try {
+      await this.api.post('/api/packages', { action: 'reset_catalog_v2' });
+      await this.store.bootstrap();
+      this.expandedId.set(null);
+      this.toast.success('已同步新版 +10 元价目表');
+    } catch (e) {
+      this.toast.error((e as Error).message);
+    } finally {
+      this.resetting.set(false);
     }
   }
 

@@ -1,15 +1,19 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
+import { DynamicField, QuoteResponse } from '../../core/models';
+import { ApiService } from '../../core/services/api.service';
 import { AppStoreService } from '../../core/services/app-store.service';
 import { DialogService } from '../../core/services/dialog.service';
+import { ToastService } from '../../core/services/toast.service';
 import { formatPrice, parseRuleLines } from '../../core/utils/format';
 
 @Component({
   selector: 'app-package-detail',
   standalone: true,
-  imports: [RouterLink],
+  imports: [FormsModule, RouterLink],
   template: `
     <div class="pg narrow">
       <a class="bk" routerLink="/orders">‹ 返回</a>
@@ -22,14 +26,132 @@ import { formatPrice, parseRuleLines } from '../../core/utils/format';
         </div>
 
         <div class="box">
-          <div class="pp">
-            <em style="font-size:24px">{{ priceText() }}</em>
-            @if (o.old) {
-              <s>{{ oldPriceText() }}</s>
+          <div class="row" style="justify-content:space-between;align-items:baseline">
+            <div class="pp">
+              <em style="font-size:26px">{{ displayPrice() }}</em>
+              @if (o.old) {
+                <s>{{ oldPriceText() }}</s>
+              }
+            </div>
+            @if (displayGuarantee() > 0) {
+              <span class="chip g num">保底 {{ displayGuarantee() }}W</span>
             }
           </div>
           <div class="sm" style="margin-top:4px">{{ o.desc }}</div>
         </div>
+
+        <!-- Dynamic Options Configurator -->
+        @if (schema().length) {
+          <div class="box dyn-box">
+            <h3>选择单子配置</h3>
+            <div class="dyn-fields">
+              @for (f of visibleFields(); track f.key) {
+                <div class="field">
+                  <label>
+                    {{ f.label }}
+                    @if (f.required) {
+                      <span style="color:var(--no)">*</span>
+                    }
+                  </label>
+
+                  @if (f.type === 'select') {
+                    <select
+                      [ngModel]="getStringVal(f.key)"
+                      (ngModelChange)="setSelection(f.key, $event)"
+                    >
+                      @for (opt of f.options || []; track opt.value) {
+                        <option [value]="opt.value">
+                          {{ opt.label }}{{ optionPriceHint(opt) }}
+                        </option>
+                      }
+                    </select>
+                  } @else if (f.type === 'checkbox') {
+                    <div class="dyn-checks">
+                      @for (opt of f.options || []; track opt.value) {
+                        <label
+                          class="dyn-check-card"
+                          [class.on]="isChecked(f.key, opt.value)"
+                        >
+                          <input
+                            type="checkbox"
+                            [checked]="isChecked(f.key, opt.value)"
+                            (change)="toggleCheckbox(f.key, opt.value)"
+                          />
+                          <span>{{ opt.label }}</span>
+                          @if (opt.price_delta) {
+                            <b class="dyn-delta num">
+                              {{ opt.price_delta > 0 ? '+¥' + opt.price_delta : '-¥' + (-opt.price_delta) }}
+                            </b>
+                          }
+                          @if (opt.guarantee_delta_w) {
+                            <span class="sm num">
+                              ({{ opt.guarantee_delta_w > 0 ? '+' : '' }}{{ opt.guarantee_delta_w }}W)
+                            </span>
+                          }
+                        </label>
+                      }
+                    </div>
+                  } @else if (f.type === 'number') {
+                    <div class="row">
+                      <input
+                        type="number"
+                        [min]="f.min ?? 0"
+                        [max]="f.max ?? 999"
+                        [ngModel]="getNumberVal(f.key)"
+                        (ngModelChange)="setSelection(f.key, $event)"
+                        style="width:120px"
+                      />
+                      @if (f.unit) {
+                        <span class="sm">{{ f.unit }}</span>
+                      }
+                      @if (f.price_per_unit) {
+                        <span class="sm num">（{{ f.price_per_unit > 0 ? '+¥' : '-¥' }}{{ f.price_per_unit }} / {{ f.unit || '单位' }}）</span>
+                      }
+                    </div>
+                  } @else {
+                    <input
+                      type="text"
+                      [placeholder]="f.placeholder || '请输入' + f.label"
+                      [ngModel]="getStringVal(f.key)"
+                      (ngModelChange)="setSelection(f.key, $event)"
+                    />
+                  }
+                </div>
+              }
+            </div>
+
+            <!-- Live Server Quote Breakdown -->
+            @if (quote(); as q) {
+              <div class="quote-box">
+                <div class="row" style="justify-content:space-between;margin-bottom:6px">
+                  <span class="sm" style="font-weight:700">服务端实时算价明细</span>
+                  @if (quoting()) {
+                    <span class="sm">计算中…</span>
+                  }
+                </div>
+                @for (item of q.breakdown; track $index) {
+                  <div class="quote-row num">
+                    <span>{{ item.label }}</span>
+                    <span>
+                      @if (item.price_delta !== 0) {
+                        {{ item.price_delta > 0 ? '¥' + item.price_delta : '-¥' + (-item.price_delta) }}
+                      }
+                    </span>
+                  </div>
+                }
+                <div class="quote-total num">
+                  <span>合计单价</span>
+                  <b>{{ formatPriceFn(q.price_display) }}</b>
+                </div>
+                @if (q.errors.length) {
+                  <div class="alert-box error" style="margin-top:8px">
+                    {{ q.errors.join('；') }}
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
 
         <div class="box rl">
           <h3>套餐规则</h3>
@@ -49,7 +171,7 @@ import { formatPrice, parseRuleLines } from '../../core/utils/format';
         </div>
 
         <div class="box sm">
-          本站不支持在线支付。点下面按钮生成订单号，然后加客服微信报订单号完成线下付款。
+          本站不支持在线支付。点下面按钮生成订单号（服务端将自动锁定所选配置与单价），然后加客服微信报单号完成线下付款。
         </div>
 
         <div class="dock">
@@ -59,7 +181,7 @@ import { formatPrice, parseRuleLines } from '../../core/utils/format';
             [disabled]="o.status !== 'on'"
             (click)="openOrderDialog()"
           >
-            {{ o.status === 'on' ? '立即下单 / 联系客服' : '暂不接' }}
+            {{ o.status === 'on' ? '立即下单（' + displayPrice() + '）' : '暂不接' }}
           </button>
         </div>
       } @else {
@@ -72,6 +194,8 @@ export class PackageDetailComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly store = inject(AppStoreService);
   private readonly dialog = inject(DialogService);
+  private readonly api = inject(ApiService);
+  private readonly toast = inject(ToastService);
 
   readonly index = toSignal(
     this.route.paramMap.pipe(map((p) => parseInt(p.get('index') || '-1', 10))),
@@ -84,6 +208,21 @@ export class PackageDetailComponent {
     return i >= 0 && i < list.length ? list[i] : null;
   });
 
+  readonly schema = computed<DynamicField[]>(() => this.pkg()?.options_schema || []);
+  readonly selections = signal<Record<string, unknown>>({});
+  readonly quote = signal<QuoteResponse | null>(null);
+  readonly quoting = signal(false);
+
+  private quoteTimer?: ReturnType<typeof setTimeout>;
+
+  readonly visibleFields = computed(() => {
+    const sel = this.selections();
+    return this.schema().filter((f) => {
+      if (!f.show_when?.field) return true;
+      return String(sel[f.show_when.field] ?? '') === String(f.show_when.equals);
+    });
+  });
+
   readonly coverBg = computed(() => {
     const img = this.pkg()?.img;
     return img
@@ -91,19 +230,122 @@ export class PackageDetailComponent {
       : null;
   });
 
-  readonly priceText = computed(() => formatPrice(this.pkg()?.price));
+  readonly displayPrice = computed(() => {
+    const q = this.quote();
+    if (q) return formatPrice(q.price_display);
+    return formatPrice(this.pkg()?.price);
+  });
+
+  readonly displayGuarantee = computed(() => {
+    const q = this.quote();
+    if (q) return q.final_guarantee_w;
+    return Number(this.pkg()?.base_guarantee_w) || 0;
+  });
+
   readonly oldPriceText = computed(() => formatPrice(this.pkg()?.old));
   readonly ruleLines = computed(() => parseRuleLines(this.pkg()?.rules));
+
+  constructor() {
+    effect(
+      () => {
+        const o = this.pkg();
+        if (!o) return;
+        const init: Record<string, unknown> = {};
+        for (const f of o.options_schema || []) {
+          if (f.type === 'select') {
+            init[f.key] =
+              f.default_value !== undefined ? String(f.default_value) : f.options?.[0]?.value || '';
+          } else if (f.type === 'checkbox') {
+            init[f.key] = Array.isArray(f.default_value) ? [...f.default_value] : [];
+          } else if (f.type === 'number') {
+            init[f.key] = f.default_value !== undefined ? Number(f.default_value) : f.min ?? 0;
+          } else {
+            init[f.key] = f.default_value !== undefined ? String(f.default_value) : '';
+          }
+        }
+        this.selections.set(init);
+        this.requestQuote(o.id, init);
+      },
+      { allowSignalWrites: true }
+    );
+  }
+
+  getStringVal(key: string): string {
+    return String(this.selections()[key] ?? '');
+  }
+
+  getNumberVal(key: string): number {
+    return Number(this.selections()[key] ?? 0);
+  }
+
+  isChecked(key: string, val: string): boolean {
+    const cur = this.selections()[key];
+    return Array.isArray(cur) && cur.includes(val);
+  }
+
+  setSelection(key: string, val: unknown): void {
+    const next = { ...this.selections(), [key]: val };
+    this.selections.set(next);
+    this.scheduleQuote(next);
+  }
+
+  toggleCheckbox(key: string, val: string): void {
+    const cur = this.selections()[key];
+    const arr = Array.isArray(cur) ? [...cur] : [];
+    const idx = arr.indexOf(val);
+    if (idx >= 0) arr.splice(idx, 1);
+    else arr.push(val);
+    this.setSelection(key, arr);
+  }
+
+  private scheduleQuote(sel: Record<string, unknown>): void {
+    const pkgId = this.pkg()?.id;
+    if (!pkgId) return;
+    if (this.quoteTimer) clearTimeout(this.quoteTimer);
+    this.quoteTimer = setTimeout(() => this.requestQuote(pkgId, sel), 150);
+  }
+
+  private async requestQuote(pkgId: number | undefined, sel: Record<string, unknown>): Promise<void> {
+    if (!pkgId) return;
+    this.quoting.set(true);
+    try {
+      const res = await this.api.post<QuoteResponse>('/api/quote', {
+        package_id: pkgId,
+        selections: sel,
+      });
+      this.quote.set(res);
+    } catch {
+      // Fallback gracefully if offline
+    } finally {
+      this.quoting.set(false);
+    }
+  }
+
+  optionPriceHint(opt: { price_override?: number | null; price_delta?: number | null }): string {
+    if (opt.price_override != null) return `（¥${opt.price_override}）`;
+    if (opt.price_delta) return opt.price_delta > 0 ? `（+¥${opt.price_delta}）` : `（-¥${-opt.price_delta}）`;
+    return '';
+  }
 
   openOrderDialog(): void {
     const o = this.pkg();
     if (!o) return;
-    const pStr = /^\d/.test(String(o.price)) ? `${o.price} 元` : o.price;
+    const q = this.quote();
+    if (q && !q.ok && q.errors.length) {
+      this.toast.error(q.errors[0]);
+      return;
+    }
+    const priceLabel = this.displayPrice();
+    const summaryLine = q?.summary_text ? `\n已选配置：${q.summary_text}` : '';
     this.dialog.openContact(
       '下单 / 联系客服',
-      `${o.title}\n${pStr}\n本站不支持在线支付，可先生成站内订单号再加客服微信报单号。`,
+      `${o.title}\n单价：${priceLabel}${summaryLine}\n本站不支持在线支付，可先生成站内订单号再加客服微信报单号。`,
       true,
-      o
+      o,
+      this.selections(),
+      q?.summary_text || ''
     );
   }
+
+  formatPriceFn = formatPrice;
 }

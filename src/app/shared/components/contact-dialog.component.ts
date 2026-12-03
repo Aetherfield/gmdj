@@ -27,7 +27,7 @@ import { DialogService } from '../../core/services/dialog.service';
               />
               <input
                 [(ngModel)]="note"
-                placeholder="备注需求（选填）"
+                placeholder="补充备注（选填）"
                 style="width:100%;margin-bottom:8px"
               />
               <button
@@ -41,7 +41,7 @@ import { DialogService } from '../../core/services/dialog.service';
               </button>
               @if (orderCode()) {
                 <div class="sm" style="margin-top:8px">
-                  已生成订单号：<b style="color:var(--ac)">{{ orderCode() }}</b>（请加客服微信报此订单号完成线下付款，可在「我的 → 我的订单」查看进度）
+                  已生成订单号：<b style="color:var(--ac)">{{ orderCode() }}</b>（服务端已锁定单价，请加客服微信报此订单号完成线下付款）
                 </div>
               }
               @if (orderError()) {
@@ -104,7 +104,8 @@ export class ContactDialogComponent {
   }
 
   async submitOrder(): Promise<void> {
-    const pkg = this.dialog.contactDialog()?.pkg;
+    const cfg = this.dialog.contactDialog();
+    const pkg = cfg?.pkg;
     if (!pkg?.id) {
       this.orderError.set('当前为离线示例数据，请先绑定 D1。');
       return;
@@ -114,6 +115,7 @@ export class ContactDialogComponent {
     try {
       const res = await this.api.post<{ order_code: string }>('/api/orders', {
         package_id: pkg.id,
+        selections: cfg?.selections || {},
         boss_contact: this.contact.trim(),
         note: this.note.trim(),
       });

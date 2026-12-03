@@ -2,6 +2,7 @@ import { json } from "../_lib/http.js";
 import { getSessionUser } from "../_lib/rbac.js";
 import { ensureMigratedFromKv, DEFAULT_SETTINGS } from "../_lib/migrate.js";
 import { countUnreadThreads } from "../_lib/messages-schema.js";
+import { ensureDynamicPackageSchema, parseOptionsSchema } from "../_lib/pricing.js";
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB) {
@@ -22,12 +23,13 @@ export async function onRequestGet({ request, env }) {
   }
 
   await ensureMigratedFromKv(env);
+  await ensureDynamicPackageSchema(env.DB);
   const user = await getSessionUser(request, env);
 
   const [setRows, pkgRows, memRows] = await Promise.all([
     env.DB.prepare(`SELECT key, value FROM settings`).all(),
     env.DB.prepare(
-      `SELECT id, title, tag, description AS desc, price, old_price AS old, status, img, rules, base_guarantee_w, bomb_add_w, sort_order
+      `SELECT id, title, tag, description AS desc, price, old_price AS old, status, img, rules, base_guarantee_w, bomb_add_w, sort_order, options_schema_json
        FROM packages ORDER BY sort_order ASC, id ASC`
     ).all(),
     env.DB.prepare(
@@ -40,6 +42,22 @@ export async function onRequestGet({ request, env }) {
   for (const r of setRows.results || []) {
     settings[r.key] = r.value;
   }
+
+  const packages = (pkgRows.results || []).map((p) => ({
+    id: p.id,
+    title: p.title,
+    tag: p.tag,
+    desc: p.desc,
+    price: p.price,
+    old: p.old,
+    status: p.status,
+    img: p.img,
+    rules: p.rules,
+    base_guarantee_w: p.base_guarantee_w,
+    bomb_add_w: p.bomb_add_w,
+    sort_order: p.sort_order,
+    options_schema: parseOptionsSchema(p.options_schema_json),
+  }));
 
   const members = (memRows.results || []).map((m) => {
     let shots = [];
@@ -86,7 +104,7 @@ export async function onRequestGet({ request, env }) {
     my_member_id: myMemberId,
     unread_messages: unread,
     settings,
-    packages: pkgRows.results || [],
+    packages,
     members,
   });
 }
