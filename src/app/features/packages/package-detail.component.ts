@@ -8,7 +8,7 @@ import { ApiService } from '../../core/services/api.service';
 import { AppStoreService } from '../../core/services/app-store.service';
 import { DialogService } from '../../core/services/dialog.service';
 import { ToastService } from '../../core/services/toast.service';
-import { formatPrice, getMemberInitial, parseRuleLines } from '../../core/utils/format';
+import { formatKd, formatPrice, getMemberInitial, parseRuleLines } from '../../core/utils/format';
 
 @Component({
   selector: 'app-package-detail',
@@ -155,17 +155,40 @@ import { formatPrice, getMemberInitial, parseRuleLines } from '../../core/utils/
           </div>
         }
 
-        <!-- Optional Preferred Hitter Picker (0~2 hitters, or group grab) -->
-        @if (store.members().length) {
+        <!-- Optional Preferred Hitter Picker (script-filtered + user quick filters) -->
+        @if (showHitterSection() && store.members().length) {
           <div class="box">
             <div class="row" style="justify-content:space-between;margin-bottom:8px">
-              <h3 style="margin:0">指定打手（选填，最多 2 位）</h3>
+              <h3 style="margin:0">指定打手（选填，最多 {{ hitterLimit() }} 位）</h3>
               <span class="chip" [class]="preferredHitterIds().length ? 'p' : 'n'">
-                {{ preferredHitterIds().length ? '已选 ' + preferredHitterIds().length + '/2 位' : '不选则群内抢单' }}
+                {{
+                  preferredHitterIds().length
+                    ? '已选 ' + preferredHitterIds().length + '/' + hitterLimit() + ' 位'
+                    : '不选则群内抢单'
+                }}
               </span>
             </div>
+
+            <!-- Quick Client-side Hitter Filter Bar -->
+            <div class="row" style="gap:6px;margin-bottom:8px">
+              <input
+                type="search"
+                placeholder="搜名字 / 头衔 / 常玩干员"
+                style="flex:1;min-width:130px;padding:4px 8px;font-size:12px"
+                [ngModel]="hitterSearch()"
+                (ngModelChange)="hitterSearch.set($event)"
+              />
+              <div class="chips" style="padding-bottom:0">
+                <button type="button" [class.on]="hitterPlat() === ''" (click)="hitterPlat.set('')">全部端</button>
+                <button type="button" [class.on]="hitterPlat() === '端游'" (click)="hitterPlat.set('端游')">端游</button>
+                <button type="button" [class.on]="hitterPlat() === '手游'" (click)="hitterPlat.set('手游')">手游</button>
+                <button type="button" [class.on]="hitterOnlyPaid()" (click)="hitterOnlyPaid.set(!hitterOnlyPaid())">已缴/免押</button>
+                <button type="button" [class.on]="hitterOnlyPass()" (click)="hitterOnlyPass.set(!hitterOnlyPass())">已考核/免考</button>
+              </div>
+            </div>
+
             <div class="hitter-pick-grid">
-              @for (m of store.members(); track m.db_id) {
+              @for (m of filteredMembers(); track m.db_id) {
                 <button
                   type="button"
                   class="hitter-pick-card"
@@ -182,9 +205,18 @@ import { formatPrice, getMemberInitial, parseRuleLines } from '../../core/utils/
                   </div>
                   <div class="hp-meta">
                     <b>{{ m.id }}</b>
-                    <span class="sm">{{ m.title || m.plat || '在职打手' }}</span>
+                    <span class="sm num">
+                      {{ m.plat || '未填端' }} · KD {{ f1(m.kdT) }}
+                      @if (m.title) {
+                        <span> · {{ m.title }}</span>
+                      }
+                    </span>
                   </div>
                 </button>
+              } @empty {
+                <div class="sm" style="grid-column:1/-1;padding:12px;text-align:center">
+                  当前筛选条件下暂无可选打手，可直接不选走「群内抢单」。
+                </div>
               }
             </div>
           </div>
@@ -254,12 +286,43 @@ export class PackageDetailComponent {
   readonly quote = signal<QuoteResponse | null>(null);
   readonly quoting = signal(false);
 
+  // User-side quick filters for hitter picker
+  readonly hitterSearch = signal('');
+  readonly hitterPlat = signal('');
+  readonly hitterOnlyPaid = signal(false);
+  readonly hitterOnlyPass = signal(false);
+
   private quoteTimer?: ReturnType<typeof setTimeout>;
   private lastPkgId: number | null = null;
 
   readonly visibleFields = computed<RenderedField[]>(() =>
     (this.quote()?.fields || []).filter((f) => f.visible)
   );
+
+  readonly hitterLimit = computed(() => this.quote()?.hitter_limit ?? 2);
+  readonly showHitterSection = computed(
+    () => this.quote()?.show_hitters !== false && this.hitterLimit() > 0
+  );
+
+  readonly filteredMembers = computed(() => {
+    const allowed = this.quote()?.allowed_hitter_ids;
+    const allowedSet = Array.isArray(allowed) ? new Set(allowed) : null;
+    const q = this.hitterSearch().trim().toLowerCase();
+    const pf = this.hitterPlat();
+    const onlyPaid = this.hitterOnlyPaid();
+    const onlyPass = this.hitterOnlyPass();
+
+    return this.store.members().filter((m) => {
+      if (allowedSet && !allowedSet.has(m.db_id)) return false;
+      if (pf && m.plat !== pf && m.plat !== '双端') return false;
+      if (onlyPaid && m.dep !== 'paid' && m.dep !== 'exempt') return false;
+      if (onlyPass && m.asm !== 'pass' && m.asm !== 'exempt') return false;
+      if (q && !`${m.id || ''}${m.title || ''}${m.ops || ''}`.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  });
 
   readonly preferredHittersLabel = computed(() => {
     const ids = this.preferredHitterIds();
@@ -311,8 +374,9 @@ export class PackageDetailComponent {
       this.preferredHitterIds.set(cur.filter((id) => id !== dbId));
       return;
     }
-    if (cur.length >= 2) {
-      this.toast.info('最多指定 2 位打手，请先取消一位再选');
+    const limit = this.hitterLimit();
+    if (cur.length >= limit) {
+      this.toast.info(`最多指定 ${limit} 位打手，请先取消一位再选`);
       return;
     }
     this.preferredHitterIds.set([...cur, dbId]);
@@ -364,6 +428,12 @@ export class PackageDetailComponent {
       if (res.normalized_selections) {
         this.selections.set({ ...sel, ...res.normalized_selections });
       }
+      // Auto-prune selected hitters if script filter excluded them or lowered hitter_limit
+      const allowed = Array.isArray(res.allowed_hitter_ids) ? new Set(res.allowed_hitter_ids) : null;
+      const limit = res.show_hitters === false ? 0 : (res.hitter_limit ?? 2);
+      this.preferredHitterIds.update((ids) =>
+        ids.filter((id) => !allowed || allowed.has(id)).slice(0, limit)
+      );
     } catch {
       // Offline fallback
     } finally {
@@ -381,7 +451,7 @@ export class PackageDetailComponent {
     }
     const priceLabel = this.displayPrice();
     const summaryLine = q?.summary_text ? `\n已选配置：${q.summary_text}` : '';
-    const hitterLine = `\n指定打手：${this.preferredHittersLabel()}`;
+    const hitterLine = this.showHitterSection() ? `\n指定打手：${this.preferredHittersLabel()}` : '';
     this.dialog.openContact(
       '下单 / 联系客服',
       `${o.title}\n单价：${priceLabel}${summaryLine}${hitterLine}\n本站不支持在线支付，可先生成站内订单号再加客服微信报单号。`,
@@ -389,10 +459,11 @@ export class PackageDetailComponent {
       o,
       this.selections(),
       q?.summary_text || '',
-      this.preferredHitterIds()
+      this.showHitterSection() ? this.preferredHitterIds() : []
     );
   }
 
   formatPriceFn = formatPrice;
   memberInitial = getMemberInitial;
+  f1 = formatKd;
 }

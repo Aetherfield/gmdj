@@ -1,3 +1,4 @@
+import { expandShorthandFilter } from "./hitter-filter.js";
 /**
  * 零 eval / 零 new Function 的纯 JS 沙箱脚本解释器（支持 once + changed 双段式动态单子脚本）
  * 100% 兼容 Cloudflare Workers / Pages Functions 免费版。
@@ -596,6 +597,9 @@ export function runPackageScript(pkg, rawSelections = {}) {
   const breakdown = [];
   const errors = [];
   const hints = [];
+  const hitterRules = [];
+  let hitterLimit = 2;
+  let showHittersFlag = true;
   let scriptError = "";
 
   let priceWasSetExplicitly = false;
@@ -789,6 +793,23 @@ export function runPackageScript(pkg, rawSelections = {}) {
     hint: (msg) => {
       if (msg) hints.push(String(msg).slice(0, 200));
     },
+    filterHitters: (spec) => {
+      const expanded = expandShorthandFilter(spec);
+      for (const r of expanded) hitterRules.push(r);
+    },
+    addHitterRule: (field, op, value) => {
+      if (field) hitterRules.push({ field: String(field), op: String(op || "eq"), value });
+    },
+    clearHitterFilters: () => {
+      hitterRules.length = 0;
+    },
+    setHitterLimit: (n) => {
+      const num = parseInt(n, 10);
+      if (!isNaN(num)) hitterLimit = Math.max(0, Math.min(2, num));
+    },
+    showHitters: (v) => {
+      showHittersFlag = Boolean(v);
+    },
     base_price: price,
     base_guarantee_w: guarantee,
     bomb_add_w: bombAdd,
@@ -889,6 +910,9 @@ export function runPackageScript(pkg, rawSelections = {}) {
     bomb_add_w: bombAdd,
     fields,
     hints,
+    hitter_rules: hitterRules,
+    hitter_limit: hitterLimit,
+    show_hitters: showHittersFlag,
     breakdown: breakdown.map(({ label, price_delta, guarantee_delta_w }) => ({
       label,
       price_delta,
