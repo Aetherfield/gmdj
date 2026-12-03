@@ -1,7 +1,9 @@
 import { json, err, readJson } from "../_lib/http.js";
 import { getSessionUser, hasPerm } from "../_lib/rbac.js";
+import { todayCst } from "../_lib/validate.js";
 import { ensureDynamicPackageSchema, evaluatePackagePrice } from "../_lib/pricing.js";
 import { filterMembersByRules } from "../_lib/hitter-filter.js";
+import { applyRedeemRowToQuote, lookupValidRedeemForOrder } from "../_lib/redeem-schema.js";
 
 async function attachHitterFilterResult(db, quote) {
   const rules = quote.hitter_rules || [];
@@ -23,11 +25,6 @@ async function attachHitterFilterResult(db, quote) {
   };
 }
 
-/**
- * POST /api/quote
- * 1) 正常前台算价与动态表单/打手筛选求值：{ package_id, selections }
- * 2) 后台实时试算沙箱（仅客服/超管）：{ draft_package, selections }
- */
 export async function onRequestPost({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
   await ensureDynamicPackageSchema(env.DB);
@@ -62,6 +59,21 @@ export async function onRequestPost({ request, env }) {
   const pkg = await env.DB.prepare(`SELECT * FROM packages WHERE id = ?`).bind(pkgId).first();
   if (!pkg) return err("套餐不存在", 404);
 
-  const quote = evaluatePackagePrice(pkg, b.selections || {});
+  let quote = evaluatePackagePrice(pkg, b.selections || {});
+  if (b.redeem_code && String(b.redeem_code).trim()) {
+    const user = await getSessionUser(request, env);
+    const check = await lookupValidRedeemForOrder(env.DB, b.redeem_code, user?.id || 0, todayCst());
+    if (!check.empty) {
+      if (check.ok) {
+        quote = applyRedeemRowToQuote(quote, check.row);
+      } else {
+        quote = {
+          ...quote,
+          redeem_result: { ok: false, code: check.code, title: "", label: "", error: check.error },
+        };
+      }
+    }
+  }
+
   return json(await attachHitterFilterResult(env.DB, quote));
 }

@@ -251,6 +251,7 @@ export interface QuoteResponse {
   total_hitter_count?: number;
   hitter_limit?: number;
   show_hitters?: boolean;
+  redeem_result?: { ok: boolean; code: string; title: string; label: string; error: string };
   breakdown: QuoteBreakdownItem[];
   normalized_selections: Record<string, unknown>;
   summary_text: string;
