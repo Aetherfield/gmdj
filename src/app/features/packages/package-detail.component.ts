@@ -3,11 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
-import { DynamicField, QuoteResponse } from '../../core/models';
+import { DynamicField, DynamicFieldOption, QuoteResponse } from '../../core/models';
 import { ApiService } from '../../core/services/api.service';
 import { AppStoreService } from '../../core/services/app-store.service';
 import { DialogService } from '../../core/services/dialog.service';
 import { ToastService } from '../../core/services/toast.service';
+import { evaluateConditionGroup } from '../../core/utils/conditions';
 import { formatPrice, parseRuleLines } from '../../core/utils/format';
 
 @Component({
@@ -59,7 +60,7 @@ import { formatPrice, parseRuleLines } from '../../core/utils/format';
                       [ngModel]="getStringVal(f.key)"
                       (ngModelChange)="setSelection(f.key, $event)"
                     >
-                      @for (opt of f.options || []; track opt.value) {
+                      @for (opt of visibleOptionsFor(f); track opt.value) {
                         <option [value]="opt.value">
                           {{ opt.label }}{{ optionPriceHint(opt) }}
                         </option>
@@ -67,7 +68,7 @@ import { formatPrice, parseRuleLines } from '../../core/utils/format';
                     </select>
                   } @else if (f.type === 'checkbox') {
                     <div class="dyn-checks">
-                      @for (opt of f.options || []; track opt.value) {
+                      @for (opt of visibleOptionsFor(f); track opt.value) {
                         <label
                           class="dyn-check-card"
                           [class.on]="isChecked(f.key, opt.value)"
@@ -135,6 +136,9 @@ import { formatPrice, parseRuleLines } from '../../core/utils/format';
                     <span>
                       @if (item.price_delta !== 0) {
                         {{ item.price_delta > 0 ? '¥' + item.price_delta : '-¥' + (-item.price_delta) }}
+                      }
+                      @if (item.guarantee_delta_w !== 0 && item.price_delta === 0) {
+                        保底 {{ item.guarantee_delta_w > 0 ? '+' : '' }}{{ item.guarantee_delta_w }}W
                       }
                     </span>
                   </div>
@@ -217,10 +221,7 @@ export class PackageDetailComponent {
 
   readonly visibleFields = computed(() => {
     const sel = this.selections();
-    return this.schema().filter((f) => {
-      if (!f.show_when?.field) return true;
-      return String(sel[f.show_when.field] ?? '') === String(f.show_when.equals);
-    });
+    return this.schema().filter((f) => evaluateConditionGroup(f.visible_if, f.show_when, sel));
   });
 
   readonly coverBg = computed(() => {
@@ -270,6 +271,11 @@ export class PackageDetailComponent {
     );
   }
 
+  visibleOptionsFor(f: DynamicField): DynamicFieldOption[] {
+    const sel = this.selections();
+    return (f.options || []).filter((o) => evaluateConditionGroup(o.visible_if, undefined, sel));
+  }
+
   getStringVal(key: string): string {
     return String(this.selections()[key] ?? '');
   }
@@ -284,7 +290,18 @@ export class PackageDetailComponent {
   }
 
   setSelection(key: string, val: unknown): void {
-    const next = { ...this.selections(), [key]: val };
+    const next: Record<string, unknown> = { ...this.selections(), [key]: val };
+    // Auto-fallback select fields whose currently chosen option became hidden
+    for (const f of this.schema()) {
+      if (f.type === 'select') {
+        const visOpts = (f.options || []).filter((o) =>
+          evaluateConditionGroup(o.visible_if, undefined, next)
+        );
+        if (visOpts.length && !visOpts.some((o) => o.value === String(next[f.key] ?? ''))) {
+          next[f.key] = visOpts[0].value;
+        }
+      }
+    }
     this.selections.set(next);
     this.scheduleQuote(next);
   }
@@ -302,7 +319,7 @@ export class PackageDetailComponent {
     const pkgId = this.pkg()?.id;
     if (!pkgId) return;
     if (this.quoteTimer) clearTimeout(this.quoteTimer);
-    this.quoteTimer = setTimeout(() => this.requestQuote(pkgId, sel), 150);
+    this.quoteTimer = setTimeout(() => this.requestQuote(pkgId, sel), 140);
   }
 
   private async requestQuote(pkgId: number | undefined, sel: Record<string, unknown>): Promise<void> {
@@ -315,7 +332,7 @@ export class PackageDetailComponent {
       });
       this.quote.set(res);
     } catch {
-      // Fallback gracefully if offline
+      // Offline fallback
     } finally {
       this.quoting.set(false);
     }

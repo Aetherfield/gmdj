@@ -1,9 +1,16 @@
 import { json, err, readJson } from "../_lib/http.js";
-import { ensureDynamicPackageSchema, evaluatePackagePrice } from "../_lib/pricing.js";
+import { getSessionUser, hasPerm } from "../_lib/rbac.js";
+import {
+  ensureDynamicPackageSchema,
+  evaluatePackagePrice,
+  sanitizeOptionsSchema,
+  sanitizePricingRules,
+} from "../_lib/pricing.js";
 
 /**
  * POST /api/quote
- * 服务端动态单子算价接口：{ package_id, selections } -> { final_price, final_guarantee_w, breakdown, summary_text, ... }
+ * 1) 正常前台算价：{ package_id, selections }
+ * 2) 后台实时试算沙箱（仅客服/超管）：{ draft_package, selections }
  */
 export async function onRequestPost({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
@@ -11,9 +18,25 @@ export async function onRequestPost({ request, env }) {
 
   let b;
   try {
-    b = await readJson(request, 16384);
+    b = await readJson(request, 64000);
   } catch (e) {
     return err(e.message, e.status || 400);
+  }
+
+  if (b.draft_package && typeof b.draft_package === "object") {
+    const user = await getSessionUser(request, env);
+    if (!user || !hasPerm(user, "packages:write")) {
+      return err("仅客服或超管可试算草稿配置", 403);
+    }
+    const d = b.draft_package;
+    const fakePkg = {
+      price: String(d.price ?? "面议"),
+      base_guarantee_w: parseFloat(d.base_guarantee_w) || 0,
+      bomb_add_w: parseFloat(d.bomb_add_w) || 0,
+      options_schema: sanitizeOptionsSchema(d.options_schema || []),
+      pricing_rules: sanitizePricingRules(d.pricing_rules || {}),
+    };
+    return json(evaluatePackagePrice(fakePkg, b.selections || {}));
   }
 
   const pkgId = parseInt(b.package_id, 10);
