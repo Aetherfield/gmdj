@@ -1,6 +1,7 @@
 import { json, err, readJson } from "../_lib/http.js";
 import { getSessionUser, hasPerm, writeAuditLog } from "../_lib/rbac.js";
-import { ROLES, nowIso } from "../_lib/validate.js";
+import { ROLES, cleanEmail, isValidEmail, nowIso } from "../_lib/validate.js";
+import { hashPassword } from "../_lib/crypto.js";
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
@@ -17,7 +18,6 @@ export async function onRequestGet({ request, env }) {
   }
 
   if (hasPerm(user, "orders:manage")) {
-    // 客服仅可见精简列表用于下单/站内信关联
     const res = await env.DB.prepare(
       `SELECT id, display_name, role FROM users WHERE status = 'active' ORDER BY id DESC LIMIT 200`
     ).all();
@@ -25,6 +25,45 @@ export async function onRequestGet({ request, env }) {
   }
 
   return err("无权查看用户列表", 403);
+}
+
+export async function onRequestPost({ request, env }) {
+  if (!env.DB) return err("未绑定 D1 数据库", 500);
+  const user = await getSessionUser(request, env);
+  if (!user) return err("请先登录", 401);
+  if (!hasPerm(user, "users:manage")) return err("仅超管可创建用户", 403);
+
+  let b;
+  try {
+    b = await readJson(request, 8192);
+  } catch (e) {
+    return err(e.message, e.status || 400);
+  }
+
+  const email = cleanEmail(b.email);
+  const password = String(b.password || "");
+  const displayName = String(b.display_name || "").trim().slice(0, 32) || email.split("@")[0];
+  const role = ROLES.includes(b.role) ? b.role : "boss";
+  const status = b.status === "disabled" ? "disabled" : "active";
+
+  if (!isValidEmail(email)) return err("请输入有效的邮箱地址", 400);
+  if (password.length < 6 || password.length > 72) return err("密码长度需在 6～72 位之间", 400);
+
+  const existing = await env.DB.prepare(`SELECT id FROM users WHERE email = ?`).bind(email).first();
+  if (existing) return err("该邮箱已被注册", 409);
+
+  const pwHash = await hashPassword(password);
+  const now = nowIso();
+  const res = await env.DB.prepare(
+    `INSERT INTO users (email, display_name, password_hash, role, status, email_verified, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 1, ?, ?)`
+  )
+    .bind(email, displayName, pwHash, role, status, now, now)
+    .run();
+
+  const newId = res.meta.last_row_id;
+  await writeAuditLog(env.DB, user, "user_create", "user", newId, { email, display_name: displayName, role, status });
+  return json({ ok: true, id: newId }, 201);
 }
 
 export async function onRequestPatch({ request, env }) {

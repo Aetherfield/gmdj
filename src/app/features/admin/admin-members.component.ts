@@ -98,7 +98,7 @@ type FilterMode = 'all' | 'unpaid' | 'pass' | 'none';
                 }
               </div>
               <div class="sm num">
-                KD {{ f1(d.kdN) }}|{{ f1(d.kdC) }}|{{ f1(d.kdT) }} · 战损 {{ lossText(d.loss) }} · 撤离 {{ f1(d.evac) }}% · 截图 {{ d.shots.length }}/8
+                绝密KD {{ f1(d.kdT) }} · 机密KD {{ f1(d.kdC) }} · 战损 {{ lossText(d.loss) }} · 撤离 {{ f1(d.evac) }}% · 截图 {{ d.shots.length }}/8
               </div>
             </div>
             <button type="button" class="btn sm">
@@ -195,10 +195,6 @@ type FilterMode = 'all' | 'unpaid' | 'pass' | 'none';
                     <option value="手游">手游</option>
                     <option value="双端">双端</option>
                   </select>
-                </label>
-                <label class="field-sm">
-                  <span>普通 KD</span>
-                  <input type="number" step="0.1" [(ngModel)]="d.kdN" />
                 </label>
                 <label class="field-sm">
                   <span>机密 KD</span>
