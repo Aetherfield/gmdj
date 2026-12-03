@@ -2,7 +2,7 @@ import { json } from "../_lib/http.js";
 import { getSessionUser } from "../_lib/rbac.js";
 import { ensureMigratedFromKv, DEFAULT_SETTINGS } from "../_lib/migrate.js";
 import { countUnreadThreads } from "../_lib/messages-schema.js";
-import { ensureDynamicPackageSchema, parseOptionsSchema } from "../_lib/pricing.js";
+import { ensureDynamicPackageSchema, parseOptionsSchema, parsePricingRules } from "../_lib/pricing.js";
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB) {
@@ -29,7 +29,7 @@ export async function onRequestGet({ request, env }) {
   const [setRows, pkgRows, memRows] = await Promise.all([
     env.DB.prepare(`SELECT key, value FROM settings`).all(),
     env.DB.prepare(
-      `SELECT id, title, tag, description AS desc, price, old_price AS old, status, img, rules, base_guarantee_w, bomb_add_w, sort_order, options_schema_json
+      `SELECT id, title, tag, description AS desc, price, old_price AS old, status, img, rules, base_guarantee_w, bomb_add_w, sort_order, options_schema_json, pricing_rules_json
        FROM packages ORDER BY sort_order ASC, id ASC`
     ).all(),
     env.DB.prepare(
@@ -57,6 +57,7 @@ export async function onRequestGet({ request, env }) {
     bomb_add_w: p.bomb_add_w,
     sort_order: p.sort_order,
     options_schema: parseOptionsSchema(p.options_schema_json),
+    pricing_rules: parsePricingRules(p.pricing_rules_json),
   }));
 
   const members = (memRows.results || []).map((m) => {

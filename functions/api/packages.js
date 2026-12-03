@@ -1,7 +1,7 @@
 import { json, err, readJson } from "../_lib/http.js";
 import { getSessionUser, hasPerm, writeAuditLog } from "../_lib/rbac.js";
 import { cleanImgUrl, nowIso } from "../_lib/validate.js";
-import { ensureDynamicPackageSchema, sanitizeOptionsSchema, seedCatalogV2 } from "../_lib/pricing.js";
+import { ensureDynamicPackageSchema, sanitizeOptionsSchema, sanitizePricingRules, seedCatalogV2 } from "../_lib/pricing.js";
 
 export async function onRequestPost({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
@@ -27,10 +27,11 @@ export async function onRequestPost({ request, env }) {
   if (!title) return err("套餐名称不能为空", 400);
   const now = nowIso();
   const schema = sanitizeOptionsSchema(b.options_schema || b.options_schema_json || []);
+  const pricingRules = sanitizePricingRules(b.pricing_rules || b.pricing_rules_json || {});
 
   const res = await env.DB.prepare(
-    `INSERT INTO packages (title, tag, description, price, old_price, status, img, rules, base_guarantee_w, bomb_add_w, sort_order, options_schema_json, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO packages (title, tag, description, price, old_price, status, img, rules, base_guarantee_w, bomb_add_w, sort_order, options_schema_json, pricing_rules_json, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
       title,
@@ -45,6 +46,7 @@ export async function onRequestPost({ request, env }) {
       parseFloat(b.bomb_add_w) || 0,
       parseInt(b.sort_order, 10) || 0,
       JSON.stringify(schema),
+      JSON.stringify(pricingRules),
       now,
       now
     )
@@ -72,9 +74,10 @@ export async function onRequestPut({ request, env }) {
   const title = String(b.title || "").trim();
   if (!title) return err("套餐名称不能为空", 400);
   const schema = sanitizeOptionsSchema(b.options_schema || b.options_schema_json || []);
+  const pricingRules = sanitizePricingRules(b.pricing_rules || b.pricing_rules_json || {});
 
   await env.DB.prepare(
-    `UPDATE packages SET title=?, tag=?, description=?, price=?, old_price=?, status=?, img=?, rules=?, base_guarantee_w=?, bomb_add_w=?, sort_order=?, options_schema_json=?, updated_at=? WHERE id=?`
+    `UPDATE packages SET title=?, tag=?, description=?, price=?, old_price=?, status=?, img=?, rules=?, base_guarantee_w=?, bomb_add_w=?, sort_order=?, options_schema_json=?, pricing_rules_json=?, updated_at=? WHERE id=?`
   )
     .bind(
       title,
@@ -89,6 +92,7 @@ export async function onRequestPut({ request, env }) {
       parseFloat(b.bomb_add_w) || 0,
       parseInt(b.sort_order, 10) || 0,
       JSON.stringify(schema),
+      JSON.stringify(pricingRules),
       nowIso(),
       id
     )

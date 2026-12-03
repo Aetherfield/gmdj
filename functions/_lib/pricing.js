@@ -1,4 +1,8 @@
 import { nowIso } from "./validate.js";
+import {
+  evaluateConditionGroup,
+  evaluateNumericExpression,
+} from "./expr.js";
 
 /**
  * 新版价目表（全员基础价在原图基础上 +10 元，炸单一把加 60 万）
@@ -35,6 +39,7 @@ export const CATALOG_V2_PLUS10 = [
         ],
       },
     ],
+    pricing_rules: { rules: [], price_formula: "", guarantee_formula: "" },
   },
   {
     title: "保底1000万",
@@ -72,9 +77,10 @@ export const CATALOG_V2_PLUS10 = [
         type: "text",
         required: true,
         placeholder: "请填写指定的绝密地图名称",
-        show_when: { field: "mode", equals: "custom_secret" },
+        visible_if: { mode: "all", rules: [{ field: "mode", op: "eq", value: "custom_secret" }] },
       },
     ],
+    pricing_rules: { rules: [], price_formula: "", guarantee_formula: "" },
   },
   {
     title: "赌红单（小）",
@@ -114,9 +120,10 @@ export const CATALOG_V2_PLUS10 = [
         type: "text",
         required: true,
         placeholder: "请填写要指定的小红物品名称（低于100w）",
-        show_when: { field: "mode", equals: "specific_small_red" },
+        visible_if: { mode: "all", rules: [{ field: "mode", op: "eq", value: "specific_small_red" }] },
       },
     ],
+    pricing_rules: { rules: [], price_formula: "", guarantee_formula: "" },
   },
   {
     title: "赌红单（大）",
@@ -156,9 +163,10 @@ export const CATALOG_V2_PLUS10 = [
         type: "text",
         required: true,
         placeholder: "请填写要指定的大红物品名称（100w~500w）",
-        show_when: { field: "mode", equals: "specific_big_red" },
+        visible_if: { mode: "all", rules: [{ field: "mode", op: "eq", value: "specific_big_red" }] },
       },
     ],
+    pricing_rules: { rules: [], price_formula: "", guarantee_formula: "" },
   },
   {
     title: "绝航找油",
@@ -187,6 +195,7 @@ export const CATALOG_V2_PLUS10 = [
         options: [{ value: "room_card", label: "包房卡", price_delta: 30 }],
       },
     ],
+    pricing_rules: { rules: [], price_formula: "", guarantee_formula: "" },
   },
   {
     title: "黄金矿工",
@@ -215,6 +224,7 @@ export const CATALOG_V2_PLUS10 = [
         options: [{ value: "room_card", label: "包房卡", price_delta: 30 }],
       },
     ],
+    pricing_rules: { rules: [], price_formula: "", guarantee_formula: "" },
   },
   {
     title: "自力更生",
@@ -243,6 +253,7 @@ export const CATALOG_V2_PLUS10 = [
         options: [{ value: "room_card", label: "包房卡", price_delta: 30 }],
       },
     ],
+    pricing_rules: { rules: [], price_formula: "", guarantee_formula: "" },
   },
   {
     title: "26年福利单",
@@ -270,6 +281,7 @@ export const CATALOG_V2_PLUS10 = [
         placeholder: "如期望上线时间、平台等",
       },
     ],
+    pricing_rules: { rules: [], price_formula: "", guarantee_formula: "" },
   },
   {
     title: "性价比单",
@@ -301,6 +313,7 @@ export const CATALOG_V2_PLUS10 = [
         placeholder: "如常用干员、上线时间等",
       },
     ],
+    pricing_rules: { rules: [], price_formula: "", guarantee_formula: "" },
   },
 ];
 
@@ -311,6 +324,7 @@ export async function ensureDynamicPackageSchema(db) {
   if (!schemaChecked) {
     const alters = [
       `ALTER TABLE packages ADD COLUMN options_schema_json TEXT NOT NULL DEFAULT '[]'`,
+      `ALTER TABLE packages ADD COLUMN pricing_rules_json TEXT NOT NULL DEFAULT '{}'`,
       `ALTER TABLE orders ADD COLUMN options_json TEXT NOT NULL DEFAULT '{}'`,
       `ALTER TABLE orders ADD COLUMN options_summary TEXT NOT NULL DEFAULT ''`,
     ];
@@ -322,7 +336,6 @@ export async function ensureDynamicPackageSchema(db) {
       }
     }
 
-    // 自动应用新版 +10 元价目表（仅首次自动执行一次，后续可由管理员自由修改或一键重置）
     const flag = await db
       .prepare(`SELECT value FROM settings WHERE key = 'catalog_v2_plus10_seeded'`)
       .first();
@@ -341,8 +354,8 @@ export async function seedCatalogV2(db) {
       db
         .prepare(
           `INSERT INTO packages
-           (title, tag, description, price, old_price, status, img, rules, base_guarantee_w, bomb_add_w, sort_order, options_schema_json, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (title, tag, description, price, old_price, status, img, rules, base_guarantee_w, bomb_add_w, sort_order, options_schema_json, pricing_rules_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           p.title,
@@ -357,6 +370,7 @@ export async function seedCatalogV2(db) {
           p.bomb_add_w || 0,
           idx,
           JSON.stringify(p.options_schema || []),
+          JSON.stringify(p.pricing_rules || { rules: [], price_formula: "", guarantee_formula: "" }),
           now,
           now
         )
@@ -366,6 +380,33 @@ export async function seedCatalogV2(db) {
       .bind(now),
   ];
   await db.batch(stmts);
+}
+
+const VALID_OPS = new Set([
+  "eq",
+  "neq",
+  "includes",
+  "not_includes",
+  "gt",
+  "gte",
+  "lt",
+  "lte",
+  "filled",
+  "empty",
+]);
+
+function sanitizeConditionGroup(raw) {
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.rules)) return undefined;
+  const rules = raw.rules
+    .filter((r) => r && typeof r === "object" && String(r.field || "").trim())
+    .slice(0, 12)
+    .map((r) => ({
+      field: String(r.field).trim().slice(0, 32),
+      op: VALID_OPS.has(r.op) ? r.op : "eq",
+      value: r.value !== undefined && r.value !== null ? String(r.value).slice(0, 80) : "",
+    }));
+  if (!rules.length) return undefined;
+  return { mode: raw.mode === "any" ? "any" : "all", rules };
 }
 
 export function parseOptionsSchema(raw) {
@@ -379,11 +420,56 @@ export function parseOptionsSchema(raw) {
   }
 }
 
+export function parsePricingRules(raw) {
+  const empty = { rules: [], price_formula: "", guarantee_formula: "" };
+  if (!raw) return empty;
+  if (typeof raw === "object") {
+    return {
+      rules: Array.isArray(raw.rules) ? raw.rules : [],
+      price_formula: String(raw.price_formula || "").trim(),
+      guarantee_formula: String(raw.guarantee_formula || "").trim(),
+    };
+  }
+  try {
+    const parsed = JSON.parse(String(raw));
+    if (!parsed || typeof parsed !== "object") return empty;
+    return {
+      rules: Array.isArray(parsed.rules) ? parsed.rules : [],
+      price_formula: String(parsed.price_formula || "").trim(),
+      guarantee_formula: String(parsed.guarantee_formula || "").trim(),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export function sanitizePricingRules(raw) {
+  const parsed = parsePricingRules(raw);
+  const priceOps = new Set(["none", "set", "add", "sub", "mul"]);
+  const guarOps = new Set(["none", "set", "add", "sub"]);
+  const rules = (parsed.rules || [])
+    .filter((r) => r && typeof r === "object")
+    .slice(0, 30)
+    .map((r, idx) => ({
+      label: String(r.label || `联动规则 ${idx + 1}`).trim().slice(0, 60),
+      when: sanitizeConditionGroup(r.when) || { mode: "all", rules: [] },
+      price_op: priceOps.has(r.price_op) ? r.price_op : "none",
+      price_value: String(r.price_value ?? "").trim().slice(0, 160),
+      guarantee_op: guarOps.has(r.guarantee_op) ? r.guarantee_op : "none",
+      guarantee_value: String(r.guarantee_value ?? "").trim().slice(0, 160),
+    }));
+  return {
+    rules,
+    price_formula: String(parsed.price_formula || "").trim().slice(0, 500),
+    guarantee_formula: String(parsed.guarantee_formula || "").trim().slice(0, 500),
+  };
+}
+
 export function sanitizeOptionsSchema(raw) {
   const list = parseOptionsSchema(raw);
   const out = [];
   const usedKeys = new Set();
-  for (let i = 0; i < Math.min(list.length, 20); i++) {
+  for (let i = 0; i < Math.min(list.length, 25); i++) {
     const f = list[i];
     if (!f || typeof f !== "object") continue;
     const type = ["select", "checkbox", "text", "number"].includes(f.type) ? f.type : "text";
@@ -402,10 +488,14 @@ export function sanitizeOptionsSchema(raw) {
     };
     if (f.placeholder) field.placeholder = String(f.placeholder).trim().slice(0, 80);
     if (f.default_value !== undefined) field.default_value = f.default_value;
-    if (f.show_when && f.show_when.field && f.show_when.equals !== undefined) {
-      field.show_when = {
-        field: String(f.show_when.field).trim(),
-        equals: String(f.show_when.equals),
+
+    const vif = sanitizeConditionGroup(f.visible_if);
+    if (vif) {
+      field.visible_if = vif;
+    } else if (f.show_when && f.show_when.field && f.show_when.equals !== undefined) {
+      field.visible_if = {
+        mode: "all",
+        rules: [{ field: String(f.show_when.field).trim(), op: "eq", value: String(f.show_when.equals) }],
       };
     }
 
@@ -413,7 +503,7 @@ export function sanitizeOptionsSchema(raw) {
       const opts = Array.isArray(f.options) ? f.options : [];
       field.options = opts
         .filter((o) => o && typeof o === "object" && String(o.label || "").trim())
-        .slice(0, 20)
+        .slice(0, 25)
         .map((o, oi) => {
           const item = {
             value: String(o.value || `opt_${oi + 1}`).trim().slice(0, 40),
@@ -435,6 +525,8 @@ export function sanitizeOptionsSchema(raw) {
             const num = parseFloat(o.guarantee_delta_w);
             if (!isNaN(num) && num !== 0) item.guarantee_delta_w = num;
           }
+          const ovif = sanitizeConditionGroup(o.visible_if);
+          if (ovif) item.visible_if = ovif;
           return item;
         });
     } else if (type === "number") {
@@ -455,11 +547,13 @@ export function sanitizeOptionsSchema(raw) {
 }
 
 /**
- * 服务端权威算价引擎：根据套餐定义 + 用户所选动态项计算最终单价、保底与明细
+ * 服务端权威算价 + 多条件显隐 + 联动规则与安全公式引擎
  */
 export function evaluatePackagePrice(pkg, rawSelections = {}) {
   const selections = rawSelections && typeof rawSelections === "object" ? rawSelections : {};
   const schema = parseOptionsSchema(pkg.options_schema || pkg.options_schema_json);
+  const pricingCfg = parsePricingRules(pkg.pricing_rules || pkg.pricing_rules_json);
+
   const rawPriceStr = String(pkg.price ?? "面议").trim();
   const isNumericBase = /^\d+(\.\d+)?$/.test(rawPriceStr);
   let basePrice = isNumericBase ? parseFloat(rawPriceStr) : 0;
@@ -471,34 +565,41 @@ export function evaluatePackagePrice(pkg, rawSelections = {}) {
   const bombAdd = parseFloat(pkg.bomb_add_w) || 0;
 
   const normalized = {};
+  const visibleFields = [];
+  const visibleOptions = {};
   const breakdown = [];
   const summaryParts = [];
   const errors = [];
+  let formulaError = "";
 
   if (hasNumericPrice) {
     breakdown.push({ label: "基础单价", price_delta: basePrice, guarantee_delta_w: baseGuarantee });
   }
 
   for (const field of schema) {
-    // 条件显示判断
-    if (field.show_when && field.show_when.field) {
-      const depVal = normalized[field.show_when.field] ?? selections[field.show_when.field];
-      if (String(depVal ?? "") !== String(field.show_when.equals)) {
-        continue;
-      }
+    const evalCtxValues = { ...selections, ...normalized };
+    if (!evaluateConditionGroup(field.visible_if, field.show_when, evalCtxValues)) {
+      continue;
     }
-
+    visibleFields.push(field.key);
     const rawVal = selections[field.key];
 
     if (field.type === "select") {
-      const opts = field.options || [];
-      const chosenVal =
+      const allOpts = field.options || [];
+      const opts = allOpts.filter((o) => evaluateConditionGroup(o.visible_if, null, evalCtxValues));
+      visibleOptions[field.key] = opts.map((o) => o.value);
+
+      let chosenVal =
         rawVal !== undefined && rawVal !== ""
           ? String(rawVal)
           : field.default_value !== undefined
             ? String(field.default_value)
             : opts[0]?.value || "";
-      const opt = opts.find((o) => o.value === chosenVal);
+      let opt = opts.find((o) => o.value === chosenVal);
+      if (!opt && opts.length > 0) {
+        opt = opts[0];
+        chosenVal = opt.value;
+      }
       if (!opt) {
         if (field.required) errors.push(`请选择「${field.label}」`);
         continue;
@@ -546,7 +647,10 @@ export function evaluatePackagePrice(pkg, rawSelections = {}) {
               : "";
       summaryParts.push(`${field.label}：${opt.label}${pTag ? ` (${pTag})` : ""}`);
     } else if (field.type === "checkbox") {
-      const opts = field.options || [];
+      const allOpts = field.options || [];
+      const opts = allOpts.filter((o) => evaluateConditionGroup(o.visible_if, null, evalCtxValues));
+      visibleOptions[field.key] = opts.map((o) => o.value);
+
       const arr = Array.isArray(rawVal) ? rawVal.map(String) : [];
       const matched = opts.filter((o) => arr.includes(o.value));
       if (field.required && !matched.length) {
@@ -601,7 +705,6 @@ export function evaluatePackagePrice(pkg, rawSelections = {}) {
         summaryParts.push(`${field.label}：${val}${field.unit || ""}`);
       }
     } else {
-      // text
       const str = String(rawVal ?? "").trim().slice(0, 120);
       if (field.required && !str) {
         errors.push(`请填写「${field.label}」`);
@@ -613,12 +716,90 @@ export function evaluatePackagePrice(pkg, rawSelections = {}) {
     }
   }
 
+  // 执行可视化联动定价规则（pricing_rules.rules）
+  const buildCtx = () => ({
+    base_price: basePrice,
+    price: finalPrice,
+    base_guarantee_w: baseGuarantee,
+    guarantee: finalGuarantee,
+    bomb_add_w: bombAdd,
+    f: normalized,
+    ...normalized,
+  });
+
+  for (const rule of pricingCfg.rules || []) {
+    if (!evaluateConditionGroup(rule.when, null, normalized)) continue;
+    let deltaP = 0;
+    let deltaG = 0;
+    try {
+      const ctx = buildCtx();
+      if (rule.price_op && rule.price_op !== "none") {
+        const val = evaluateNumericExpression(rule.price_value, ctx);
+        const before = finalPrice;
+        if (rule.price_op === "set") finalPrice = val;
+        else if (rule.price_op === "add") finalPrice += val;
+        else if (rule.price_op === "sub") finalPrice -= val;
+        else if (rule.price_op === "mul") finalPrice *= val;
+        deltaP = Math.round((finalPrice - before) * 100) / 100;
+        hasNumericPrice = true;
+      }
+      if (rule.guarantee_op && rule.guarantee_op !== "none") {
+        const val = evaluateNumericExpression(rule.guarantee_value, ctx);
+        const before = finalGuarantee;
+        if (rule.guarantee_op === "set") finalGuarantee = val;
+        else if (rule.guarantee_op === "add") finalGuarantee += val;
+        else if (rule.guarantee_op === "sub") finalGuarantee -= val;
+        deltaG = Math.round((finalGuarantee - before) * 100) / 100;
+      }
+      if (deltaP !== 0 || deltaG !== 0) {
+        breakdown.push({
+          label: rule.label || "联动规则",
+          price_delta: deltaP,
+          guarantee_delta_w: deltaG,
+        });
+      }
+    } catch (e) {
+      formulaError = `联动规则「${rule.label || ""}」公式错误：${e.message}`;
+    }
+  }
+
+  // 执行高级最终公式（可选）
+  if (pricingCfg.price_formula) {
+    try {
+      const before = finalPrice;
+      const computed = evaluateNumericExpression(pricingCfg.price_formula, buildCtx());
+      const diff = Math.round((computed - before) * 100) / 100;
+      finalPrice = computed;
+      hasNumericPrice = true;
+      if (diff !== 0) {
+        breakdown.push({ label: "自定义单价公式调整", price_delta: diff, guarantee_delta_w: 0 });
+      }
+    } catch (e) {
+      formulaError = `单价公式错误：${e.message}`;
+    }
+  }
+
+  if (pricingCfg.guarantee_formula) {
+    try {
+      const before = finalGuarantee;
+      const computed = evaluateNumericExpression(pricingCfg.guarantee_formula, buildCtx());
+      const diff = Math.round((computed - before) * 100) / 100;
+      finalGuarantee = computed;
+      if (diff !== 0) {
+        breakdown.push({ label: "自定义保底公式调整", price_delta: 0, guarantee_delta_w: diff });
+      }
+    } catch (e) {
+      formulaError = `保底公式错误：${e.message}`;
+    }
+  }
+
   finalPrice = Math.max(0, Math.round(finalPrice * 100) / 100);
   finalGuarantee = Math.max(0, Math.round(finalGuarantee * 100) / 100);
 
   return {
-    ok: errors.length === 0,
+    ok: errors.length === 0 && !formulaError,
     errors,
+    formula_error: formulaError,
     is_numeric_price: hasNumericPrice,
     base_price: basePrice,
     final_price: finalPrice,
@@ -626,6 +807,8 @@ export function evaluatePackagePrice(pkg, rawSelections = {}) {
     base_guarantee_w: baseGuarantee,
     final_guarantee_w: finalGuarantee,
     bomb_add_w: bombAdd,
+    visible_fields: visibleFields,
+    visible_options: visibleOptions,
     breakdown,
     normalized_selections: normalized,
     summary_text: summaryParts.join(" · "),
