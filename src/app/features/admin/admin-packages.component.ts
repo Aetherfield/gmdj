@@ -149,6 +149,7 @@ interface PackageDraft {
                   <div class="script-docs">
                     <div><b>once（首次渲染 / 字段注册）：</b><code>select(key, label, options, def)</code> · <code>checkbox(key, label, options)</code> · <code>text(key, label, &#123;placeholder, required, visible&#125;)</code> · <code>number(key, label, &#123;min, max, unit&#125;)</code> · <code>notice(key, text, &#123;tone: "warn"&#125;)</code></div>
                     <div><b>changed（动态变化 / 显隐 / 算价）：</b><code>val(key)</code> · <code>num(key)</code> · <code>has(key, opt)</code> · <code>show(key)</code> · <code>hide(key)</code> · <code>setVisible(key, bool)</code> · <code>setRequired(key, bool)</code> · <code>setOptions(key, opts)</code> · <code>setPrice(n, label)</code> · <code>addPrice(n, label)</code> · <code>setGuarantee(w)</code> · <code>addGuarantee(w, label)</code> · <code>error(msg)</code> · <code>hint(msg)</code></div>
+                    <div><b>打手动态筛选：</b><code>filterHitters(&#123; plat, dep, asm, kdN_min/kdC_min/kdT_min, evac_min, loss_min, ops_contains, name_contains/name_eq, title_contains &#125;)</code> · <code>addHitterRule(field, op, val)</code>（op 支持 <code>== != contains not_contains starts_with in &gt;= &lt;=</code>）· <code>setHitterLimit(0~2)</code> · <code>showHitters(bool)</code></div>
                     <div>支持 <code>let</code>、<code>if / else if / else</code>、<code>for (let x of arr)</code>、三元 <code>? :</code> 与 <code>min/max/round/clamp/len</code>。</div>
                   </div>
                 }
@@ -256,7 +257,12 @@ interface PackageDraft {
                     <div class="quote-box">
                       <div class="row" style="justify-content:space-between;margin-bottom:4px">
                         <span class="sm" style="font-weight:700">报价明细</span>
-                        <span class="chip g num">保底 {{ q.final_guarantee_w }}W</span>
+                        <div class="row" style="gap:6px">
+                          @if (q.allowed_hitter_ids !== null && q.allowed_hitter_ids !== undefined) {
+                            <span class="chip p num">可选打手 {{ q.matched_hitter_count ?? q.allowed_hitter_ids.length }}/{{ q.total_hitter_count ?? '' }}</span>
+                          }
+                          <span class="chip g num">保底 {{ q.final_guarantee_w }}W</span>
+                        </div>
                       </div>
                       @for (b of q.breakdown; track $index) {
                         <div class="quote-row num">

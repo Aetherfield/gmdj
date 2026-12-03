@@ -246,6 +246,11 @@ export interface QuoteResponse {
   bomb_add_w: number;
   fields: RenderedField[];
   hints?: string[];
+  allowed_hitter_ids?: number[] | null;
+  matched_hitter_count?: number;
+  total_hitter_count?: number;
+  hitter_limit?: number;
+  show_hitters?: boolean;
   breakdown: QuoteBreakdownItem[];
   normalized_selections: Record<string, unknown>;
   summary_text: string;

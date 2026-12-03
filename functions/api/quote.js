@@ -1,10 +1,31 @@
 import { json, err, readJson } from "../_lib/http.js";
 import { getSessionUser, hasPerm } from "../_lib/rbac.js";
 import { ensureDynamicPackageSchema, evaluatePackagePrice } from "../_lib/pricing.js";
+import { filterMembersByRules } from "../_lib/hitter-filter.js";
+
+async function attachHitterFilterResult(db, quote) {
+  const rules = quote.hitter_rules || [];
+  if (!rules.length) {
+    return { ...quote, allowed_hitter_ids: null };
+  }
+  const memRows = await db
+    .prepare(
+      `SELECT id AS db_id, game_id AS id, title, plat, dep, asm, ops, kd_n AS kdN, kd_c AS kdC, kd_t AS kdT, loss, evac
+       FROM members WHERE is_active = 1 ORDER BY sort_order ASC, id ASC`
+    )
+    .all();
+  const res = filterMembersByRules(memRows.results || [], rules);
+  return {
+    ...quote,
+    allowed_hitter_ids: res.allowedIds,
+    matched_hitter_count: res.matchedCount,
+    total_hitter_count: res.totalCount,
+  };
+}
 
 /**
  * POST /api/quote
- * 1) 正常前台算价与动态表单求值：{ package_id, selections }
+ * 1) 正常前台算价与动态表单/打手筛选求值：{ package_id, selections }
  * 2) 后台实时试算沙箱（仅客服/超管）：{ draft_package, selections }
  */
 export async function onRequestPost({ request, env }) {
@@ -31,7 +52,8 @@ export async function onRequestPost({ request, env }) {
       script_once: String(d.script_once || ""),
       script_changed: String(d.script_changed || ""),
     };
-    return json(evaluatePackagePrice(fakePkg, b.selections || {}));
+    const quote = evaluatePackagePrice(fakePkg, b.selections || {});
+    return json(await attachHitterFilterResult(env.DB, quote));
   }
 
   const pkgId = parseInt(b.package_id, 10);
@@ -40,5 +62,6 @@ export async function onRequestPost({ request, env }) {
   const pkg = await env.DB.prepare(`SELECT * FROM packages WHERE id = ?`).bind(pkgId).first();
   if (!pkg) return err("套餐不存在", 404);
 
-  return json(evaluatePackagePrice(pkg, b.selections || {}));
+  const quote = evaluatePackagePrice(pkg, b.selections || {});
+  return json(await attachHitterFilterResult(env.DB, quote));
 }

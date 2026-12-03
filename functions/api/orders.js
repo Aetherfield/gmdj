@@ -5,6 +5,7 @@ import { ORDER_STATUSES, PAY_STATUSES, normalizeBilibiliUrl, cleanImgUrl, nowIso
 import { createOrderThread } from "../_lib/messages-schema.js";
 import { ensureDynamicPackageSchema, evaluatePackagePrice } from "../_lib/pricing.js";
 import { ensureOrderSettlementSchema, sanitizeOrderForRole } from "../_lib/settlement.js";
+import { filterMembersByRules } from "../_lib/hitter-filter.js";
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
@@ -97,24 +98,29 @@ export async function onRequestPost({ request, env }) {
     return err(quote.errors.join("；") || "请检查所选单子配置", 400);
   }
 
-  // 指定打手（0~2 位；不选则记为群内抢单）
+  // 指定打手（按脚本 hitter_limit 限制 0~2 位，并校验是否满足脚本打手筛选规则）
+  const maxHitters = quote.show_hitters === false ? 0 : (quote.hitter_limit ?? 2);
   const rawPref = Array.isArray(b.preferred_hitter_ids) ? b.preferred_hitter_ids : [];
   const prefIds = [
     ...new Set(rawPref.map((x) => parseInt(x, 10)).filter((x) => Number.isInteger(x) && x > 0)),
-  ].slice(0, 2);
+  ].slice(0, maxHitters);
 
   let prefNames = [];
   let validPrefIds = [];
   if (prefIds.length > 0) {
     const ph = prefIds.map(() => "?").join(",");
     const rows = await env.DB.prepare(
-      `SELECT id, game_id FROM members WHERE is_active = 1 AND id IN (${ph})`
+      `SELECT id AS db_id, game_id AS id, title, plat, dep, asm, ops, kd_n AS kdN, kd_c AS kdC, kd_t AS kdT, loss, evac
+       FROM members WHERE is_active = 1 AND id IN (${ph})`
     )
       .bind(...prefIds)
       .all();
-    const map = new Map((rows.results || []).map((r) => [r.id, r.game_id]));
+    const memList = rows.results || [];
+    const filtered = filterMembersByRules(memList, quote.hitter_rules || []);
+    const allowedSet = filtered.allowedIds ? new Set(filtered.allowedIds) : null;
+    const map = new Map(memList.map((r) => [r.db_id, r.id]));
     for (const id of prefIds) {
-      if (map.has(id)) {
+      if (map.has(id) && (!allowedSet || allowedSet.has(id))) {
         validPrefIds.push(id);
         prefNames.push(map.get(id));
       }
