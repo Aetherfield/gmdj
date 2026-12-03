@@ -41,6 +41,14 @@ export class AppComponent implements OnInit {
   private readonly _theme = inject(ThemeService);
 
   ngOnInit(): void {
+    try {
+      const search = new URLSearchParams(window.location.search);
+      const hashQ = window.location.hash.includes('?')
+        ? new URLSearchParams(window.location.hash.split('?')[1])
+        : null;
+      const aff = (search.get('aff') || hashQ?.get('aff') || '').trim();
+      if (aff) localStorage.setItem('gmdj_aff', aff.slice(0, 64));
+    } catch {}
     this.store.ensureBootstrapped();
   }
 }

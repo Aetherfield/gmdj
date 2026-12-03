@@ -113,9 +113,15 @@ export class ContactDialogComponent {
     this.submitting.set(true);
     this.orderError.set('');
     try {
+      let affCode = '';
+      try {
+        affCode = localStorage.getItem('gmdj_aff') || '';
+      } catch {}
       const res = await this.api.post<{ order_code: string }>('/api/orders', {
         package_id: pkg.id,
         selections: cfg?.selections || {},
+        preferred_hitter_ids: cfg?.preferredHitterIds || [],
+        aff_code: affCode,
         boss_contact: this.contact.trim(),
         note: this.note.trim(),
       });
