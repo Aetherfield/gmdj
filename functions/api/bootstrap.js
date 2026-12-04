@@ -1,5 +1,5 @@
 import { json } from "../_lib/http.js";
-import { getSessionUser } from "../_lib/rbac.js";
+import { getSessionUser, listRoles, PERMISSION_GROUPS } from "../_lib/rbac.js";
 import { ensureMigratedFromKv, DEFAULT_SETTINGS } from "../_lib/migrate.js";
 import { countUnreadThreads } from "../_lib/messages-schema.js";
 import { ensureDynamicPackageSchema } from "../_lib/pricing.js";
@@ -26,7 +26,7 @@ export async function onRequestGet({ request, env }) {
   await ensureDynamicPackageSchema(env.DB);
   const user = await getSessionUser(request, env);
 
-  const [setRows, pkgRows, memRows] = await Promise.all([
+  const [setRows, pkgRows, memRows, rolesList] = await Promise.all([
     env.DB.prepare(`SELECT key, value FROM settings`).all(),
     env.DB.prepare(
       `SELECT id, title, tag, description AS desc, price, old_price AS old, status, img, rules, base_guarantee_w, bomb_add_w, sort_order, script_once, script_changed
@@ -36,6 +36,7 @@ export async function onRequestGet({ request, env }) {
       `SELECT id AS db_id, game_id AS id, user_id, title, plat, dep, asm, asm_video AS asmVideo, ops, kd_n AS kdN, kd_c AS kdC, kd_t AS kdT, loss, evac, avatar, shots_json, updated_date AS updated
        FROM members WHERE is_active = 1 ORDER BY sort_order ASC, id ASC`
     ).all(),
+    listRoles(env.DB),
   ]);
 
   const settings = { ...DEFAULT_SETTINGS };
@@ -99,9 +100,12 @@ export async function onRequestGet({ request, env }) {
     myMemberId = mRow ? mRow.id : null;
   }
 
+  const roleLabels = Object.fromEntries(rolesList.map((r) => [r.key, r.name]));
   return json({
     needs_d1: false,
     user,
+    role_labels: roleLabels,
+    permission_groups: PERMISSION_GROUPS,
     my_member_id: myMemberId,
     unread_messages: unread,
     settings,

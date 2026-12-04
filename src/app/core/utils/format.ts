@@ -1,6 +1,6 @@
 import { AsmState, DepState, Member, OrderStatus, PayStatus, Role } from '../models';
 
-export const ROLE_LABELS: Record<Role, string> = {
+export const ROLE_LABELS: Record<string, string> = {
   superadmin: '超管',
   cs: '客服',
   hitter: '打手',

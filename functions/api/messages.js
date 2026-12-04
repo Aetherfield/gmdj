@@ -4,7 +4,7 @@ import { ROLES, nowIso } from "../_lib/validate.js";
 import { ensureMessageSchema } from "../_lib/messages-schema.js";
 
 async function canAccessThread(db, threadId, user) {
-  if (user.role === "superadmin") return true;
+  if (hasPerm(user, "messages:read_all")) return true;
   const uid = user.id || 0;
   const row = await db
     .prepare(
@@ -168,7 +168,7 @@ export async function onRequestPost({ request, env }) {
 
     const thread = await env.DB.prepare(`SELECT id, status FROM message_threads WHERE id = ?`).bind(threadId).first();
     if (!thread) return err("讨论串不存在", 404);
-    if (thread.status === "closed" && !hasPerm(user, "orders:manage")) {
+    if (thread.status === "closed" && !hasPerm(user, "messages:manage_thread")) {
       return err("该讨论串已关闭，仅客服或超管可继续回复", 403);
     }
 
@@ -196,7 +196,7 @@ export async function onRequestPost({ request, env }) {
   const title = String(b.title || "").trim().slice(0, 100);
   if (!title) return err("主题标题不能为空", 400);
 
-  const canBroadcastAll = hasPerm(user, "orders:manage"); // superadmin | cs
+  const canBroadcastAll = hasPerm(user, "messages:broadcast_role");
   const allowedGroups = canBroadcastAll ? ROLES : ["cs", "superadmin"];
 
   const rawRoles = Array.isArray(b.recipient_roles)
@@ -313,7 +313,7 @@ export async function onRequestPatch({ request, env }) {
 
   // 邀请新成员或用户组加入讨论串
   if (b.action === "add_participant") {
-    const canBroadcastAll = hasPerm(user, "orders:manage");
+    const canBroadcastAll = hasPerm(user, "messages:broadcast_role");
     const allowedGroups = canBroadcastAll ? ROLES : ["cs", "superadmin"];
 
     if (b.role_group) {
@@ -356,7 +356,7 @@ export async function onRequestPatch({ request, env }) {
   if (b.action === "remove_participant") {
     const thread = await env.DB.prepare(`SELECT creator_user_id FROM message_threads WHERE id = ?`).bind(threadId).first();
     if (!thread) return err("讨论串不存在", 404);
-    if (thread.creator_user_id !== uid && !hasPerm(user, "orders:manage")) {
+    if (thread.creator_user_id !== uid && !hasPerm(user, "messages:manage_thread")) {
       return err("仅发起人或客服/超管可移除参与者", 403);
     }
     if (b.role_group) {
@@ -375,7 +375,7 @@ export async function onRequestPatch({ request, env }) {
   if (b.action === "toggle_status") {
     const thread = await env.DB.prepare(`SELECT creator_user_id, status FROM message_threads WHERE id = ?`).bind(threadId).first();
     if (!thread) return err("讨论串不存在", 404);
-    if (thread.creator_user_id !== uid && !hasPerm(user, "orders:manage")) {
+    if (thread.creator_user_id !== uid && !hasPerm(user, "messages:manage_thread")) {
       return err("仅发起人或客服/超管可更改讨论串状态", 403);
     }
     const nextStatus = b.status === "closed" ? "closed" : "open";

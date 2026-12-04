@@ -323,8 +323,8 @@ export class MeComponent implements OnDestroy {
     return label.charAt(0).toUpperCase();
   });
 
-  roleLabel(role: keyof typeof ROLE_LABELS): string {
-    return ROLE_LABELS[role] || role;
+  roleLabel(role: string): string {
+    return this.store.roleLabel(role);
   }
 
   startEditName(): void {

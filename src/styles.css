@@ -1368,3 +1368,51 @@ textarea { width: 100%; min-height: 90px; font-family: ui-monospace, Menlo, Cons
   border-bottom: 1px solid var(--line);
 }
 .redeem-claim-row:last-child { border-bottom: 0; }
+
+/* === Granular RBAC Permission Matrix === */
+.perm-groups { display: grid; gap: 10px; }
+.perm-group-box {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  background: var(--bg);
+}
+.perm-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.perm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px;
+}
+.perm-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  cursor: pointer;
+  transition: border-color .15s, background-color .15s;
+}
+.perm-item input { margin-top: 2px; flex: none; }
+.perm-item.on { border-color: rgba(47, 124, 246, .45); background: rgba(47, 124, 246, .06); }
+.perm-item.grant { border-color: rgba(22, 163, 74, .55); background: rgba(22, 163, 74, .08); }
+.perm-item.deny { border-color: rgba(239, 68, 68, .45); background: rgba(239, 68, 68, .06); opacity: .82; }
+.perm-lbl { font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.perm-desc { font-size: 11px; color: var(--mut); margin-top: 2px; line-height: 1.35; }
+.perm-tag {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+.perm-tag.g { background: rgba(22, 163, 74, .15); color: var(--ok); }
+.perm-tag.r { background: rgba(239, 68, 68, .15); color: var(--no); }
+.perm-tag.n { background: rgba(148, 163, 184, .18); color: var(--mut); }

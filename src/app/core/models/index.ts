@@ -1,4 +1,5 @@
-export type Role = 'superadmin' | 'cs' | 'hitter' | 'boss';
+export type SystemRole = 'superadmin' | 'cs' | 'hitter' | 'boss';
+export type Role = SystemRole | (string & {});
 export type DepState = 'unpaid' | 'paid' | 'exempt';
 export type AsmState = 'none' | 'pass' | 'fail' | 'exempt';
 export type OrderStatus =
@@ -16,7 +17,11 @@ export interface User {
   email: string;
   display_name: string;
   role: Role;
+  role_name?: string;
   status: 'active' | 'disabled';
+  permissions?: string[];
+  perms_grant?: string[];
+  perms_deny?: string[];
   email_verified?: boolean;
   via?: 'session' | 'bearer';
 }
@@ -138,7 +143,11 @@ export interface AdminUserItem {
   email?: string;
   display_name: string;
   role: Role;
+  role_name?: string;
   status?: 'active' | 'disabled';
+  perms_grant?: string[];
+  perms_deny?: string[];
+  effective_perms_count?: number;
   created_at?: string;
   member_id?: number | null;
   member_game_id?: string | null;
@@ -159,6 +168,8 @@ export interface AuditLog {
 export interface BootstrapResponse {
   needs_d1?: boolean;
   user: User | null;
+  role_labels?: Record<string, string>;
+  permission_groups?: PermissionGroup[];
   my_member_id?: number | null;
   unread_messages?: number;
   settings: SiteSettings;
@@ -304,4 +315,26 @@ export interface RedeemClaimItem {
   reward_snap: string;
   status: 'claimed' | 'used';
   created_at: string;
+}
+
+export interface PermissionMeta {
+  key: string;
+  label: string;
+  desc: string;
+}
+
+export interface PermissionGroup {
+  key: string;
+  label: string;
+  perms: PermissionMeta[];
+}
+
+export interface RoleItem {
+  key: string;
+  name: string;
+  description: string;
+  is_system: boolean;
+  perms: string[];
+  created_at?: string;
+  updated_at?: string;
 }

@@ -1,5 +1,7 @@
+import { hasPerm } from "./rbac.js";
+
 /**
- * 平台内部分账计算引擎（严禁暴露给 boss 角色）
+ * 平台内部分账计算引擎（严格按权限控制，严禁暴露给无 orders:settlement_read 权限的用户）
  * 规则：
  *   - 平台抽成：10%
  *   - AFF 推广者（可选，需提交文本和/或图片证明）：额外抽取 5%，无 AFF 则 0%
@@ -74,16 +76,41 @@ export function calculateSettlement(order) {
 }
 
 /**
- * 对 boss 角色彻底剥离内部 AFF / 证明 / 分账字段
+ * 按细粒度权限脱敏订单字段：
+ * - orders:settlement_read -> 返回 settlement 抽成与分账明细
+ * - orders:aff_read        -> 返回 aff_user_id / aff_name / aff_proof_text / aff_proof_img
+ * - orders:read_contact    -> 返回 boss_contact / boss_email（下单本人始终可见自己）
  */
-export function sanitizeOrderForRole(order, role) {
-  const isInternal = role === "superadmin" || role === "cs" || role === "hitter";
-  if (isInternal) {
-    return {
-      ...order,
-      settlement: calculateSettlement(order),
-    };
+export function sanitizeOrderForUser(order, user) {
+  const canSettlement = hasPerm(user, "orders:settlement_read");
+  const canAff = hasPerm(user, "orders:aff_read");
+  const canContact = hasPerm(user, "orders:read_contact") || (user?.id && order.boss_user_id === user.id);
+
+  const out = { ...order };
+  if (canSettlement) {
+    const st = calculateSettlement(order);
+    if (!canAff) {
+      st.aff_user_id = null;
+      st.aff_name = st.has_aff ? "已关联推广" : "";
+      st.aff_proof_text = "";
+      st.aff_proof_img = "";
+    }
+    out.settlement = st;
   }
-  const { aff_user_id, aff_name, aff_proof_text, aff_proof_img, ...safe } = order;
-  return safe;
+  if (!canAff) {
+    delete out.aff_user_id;
+    delete out.aff_name;
+    delete out.aff_proof_text;
+    delete out.aff_proof_img;
+  }
+  if (!canContact) {
+    delete out.boss_contact;
+    delete out.boss_email;
+  }
+  return out;
+}
+
+export function sanitizeOrderForRole(order, role) {
+  const fakeUser = { role, status: "active" };
+  return sanitizeOrderForUser(order, fakeUser);
 }

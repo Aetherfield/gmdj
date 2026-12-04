@@ -1,10 +1,10 @@
 import { json, err, readJson } from "../_lib/http.js";
-import { getSessionUser, hasPerm, writeAuditLog } from "../_lib/rbac.js";
+import { getSessionUser, hasAnyPerm, hasPerm, writeAuditLog } from "../_lib/rbac.js";
 import { randomOrderCode } from "../_lib/crypto.js";
 import { ORDER_STATUSES, PAY_STATUSES, normalizeBilibiliUrl, cleanImgUrl, nowIso, todayCst } from "../_lib/validate.js";
 import { createOrderThread } from "../_lib/messages-schema.js";
 import { ensureDynamicPackageSchema, evaluatePackagePrice } from "../_lib/pricing.js";
-import { ensureOrderSettlementSchema, sanitizeOrderForRole } from "../_lib/settlement.js";
+import { ensureOrderSettlementSchema, sanitizeOrderForUser } from "../_lib/settlement.js";
 import { filterMembersByRules } from "../_lib/hitter-filter.js";
 import { applyRedeemRowToQuote, consumeRedeemCodeAtomic, lookupValidRedeemForOrder } from "../_lib/redeem-schema.js";
 
@@ -46,7 +46,7 @@ export async function onRequestGet({ request, env }) {
   }
 
   const rawOrders = ordersRes.results || [];
-  const orders = rawOrders.map((o) => sanitizeOrderForRole(o, user.role));
+  const orders = rawOrders.map((o) => sanitizeOrderForUser(o, user));
 
   let events = [];
   if (orderId && rawOrders.some((o) => o.id === orderId)) {
@@ -84,10 +84,10 @@ export async function onRequestPost({ request, env }) {
   if (!pkgId) return err("请选择下单套餐", 400);
   const pkg = await env.DB.prepare(`SELECT * FROM packages WHERE id = ?`).bind(pkgId).first();
   if (!pkg) return err("套餐不存在", 404);
-  if (pkg.status !== "on" && !hasPerm(user, "orders:manage")) return err("该套餐暂不接单", 400);
+  if (pkg.status !== "on" && !hasPerm(user, "orders:create_on_behalf")) return err("该套餐暂不接单", 400);
 
   let bossUserId = user.id;
-  if (hasPerm(user, "orders:manage") && b.boss_user_id) {
+  if (hasPerm(user, "orders:create_on_behalf") && b.boss_user_id) {
     bossUserId = parseInt(b.boss_user_id, 10);
   }
   if (!bossUserId || bossUserId <= 0) {
@@ -278,13 +278,21 @@ export async function onRequestPatch({ request, env }) {
   const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ?`).bind(orderId).first();
   if (!order) return err("订单不存在", 404);
 
-  const canManage = hasPerm(user, "orders:manage");
+  const canAssign = hasPerm(user, "orders:assign");
+  const canStatus = hasPerm(user, "orders:status");
+  const canPayment = hasPerm(user, "orders:payment");
+  const canAff = hasPerm(user, "orders:aff_write");
+  const canEvent = hasPerm(user, "orders:event_write");
+  const canBomb = hasPerm(user, "orders:bomb_write");
+  const canManageAny = canAssign || canStatus || canPayment || canAff;
+  const canReadAll = hasPerm(user, "orders:read_all");
+
   let isAssignedHitter = false;
-  if (!canManage && hasPerm(user, "orders:event_write")) {
+  if (!canManageAny && !canReadAll && (canEvent || canBomb)) {
     const m = await env.DB.prepare(`SELECT id FROM members WHERE user_id = ? AND is_active = 1`).bind(user.id).first();
     isAssignedHitter = !!(m && (order.hitter_member_id === m.id || order.hitter2_member_id === m.id));
   }
-  if (!canManage && !isAssignedHitter) {
+  if (!canManageAny && !isAssignedHitter && !(canReadAll && (canEvent || canBomb))) {
     return err("无权操作此订单", 403);
   }
 
@@ -296,11 +304,13 @@ export async function onRequestPatch({ request, env }) {
   let newExtracted = order.extracted_w;
 
   if (ev && typeof ev === "object") {
+    const isBomb = ev.event_type === "bomb" || !!ev.is_bomb ? 1 : 0;
+    if (isBomb && !canBomb) return err("缺少「登记炸单加保底」权限", 403);
+    if (!isBomb && !canEvent) return err("缺少「记录打单进度」权限", 403);
     const bv = normalizeBilibiliUrl(ev.bilibili_url || "");
     if (!bv.ok) return err(bv.error, 400);
     const shot = cleanImgUrl(ev.screenshot_url || "");
     const deltaW = parseFloat(ev.delta_extracted_w) || 0;
-    const isBomb = ev.event_type === "bomb" || !!ev.is_bomb ? 1 : 0;
     if (isBomb) {
       newBombCount += 1;
       newGuarantee = order.base_guarantee_w + newBombCount * order.bomb_add_w;
@@ -327,7 +337,25 @@ export async function onRequestPatch({ request, env }) {
     );
   }
 
-  if (canManage) {
+  const wantsAssign =
+    (b.hitter_member_id !== undefined && (b.hitter_member_id ? parseInt(b.hitter_member_id, 10) : null) !== (order.hitter_member_id ?? null)) ||
+    (b.hitter2_member_id !== undefined && (b.hitter2_member_id ? parseInt(b.hitter2_member_id, 10) : null) !== (order.hitter2_member_id ?? null));
+  const wantsAff =
+    (b.aff_name !== undefined && String(b.aff_name).trim() !== String(order.aff_name || "")) ||
+    (b.aff_user_id !== undefined && (b.aff_user_id ? parseInt(b.aff_user_id, 10) : null) !== (order.aff_user_id ?? null)) ||
+    (b.aff_proof_text !== undefined && String(b.aff_proof_text).trim() !== String(order.aff_proof_text || "")) ||
+    (b.aff_proof_img !== undefined && cleanImgUrl(b.aff_proof_img) !== String(order.aff_proof_img || ""));
+  const wantsStatus = b.status !== undefined && ORDER_STATUSES.includes(b.status) && b.status !== order.status;
+  const wantsPay =
+    (b.payment_status !== undefined && PAY_STATUSES.includes(b.payment_status) && b.payment_status !== order.payment_status) ||
+    (b.payment_note !== undefined && String(b.payment_note).trim() !== String(order.payment_note || ""));
+
+  if (wantsAssign && !canAssign) return err("缺少「指派/更换打手」权限", 403);
+  if (wantsAff && !canAff) return err("缺少「编辑 AFF 推广信息」权限", 403);
+  if (wantsStatus && !canStatus) return err("缺少「修改订单状态」权限", 403);
+  if (wantsPay && !canPayment) return err("缺少「修改收款/退款」权限", 403);
+
+  if (canManageAny) {
     let hitterId = order.hitter_member_id;
     let hitterSnap = order.hitter_name_snap;
     if (b.hitter_member_id !== undefined) {

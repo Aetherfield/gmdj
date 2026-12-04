@@ -1,5 +1,14 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { BootstrapResponse, Member, PackageItem, Role, SiteSettings, User } from '../models';
+import {
+  BootstrapResponse,
+  Member,
+  PackageItem,
+  PermissionGroup,
+  Role,
+  SiteSettings,
+  User,
+} from '../models';
+import { ROLE_LABELS } from '../utils/format';
 import { ApiService } from './api.service';
 
 export const DEFAULT_SETTINGS: SiteSettings = {
@@ -11,6 +20,36 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   about: '同学一起搞的电竞组织，护航、跑刀、陪跑。',
 };
 
+const ADMIN_ENTRY_PERMS = [
+  'members:create',
+  'members:edit_basic',
+  'members:edit_stats',
+  'members:edit_media',
+  'members:edit_dep',
+  'members:edit_asm',
+  'members:bind_user',
+  'members:edit_own',
+  'members:delete',
+  'members:ascend',
+  'packages:create',
+  'packages:edit_basic',
+  'packages:edit_price',
+  'packages:toggle_status',
+  'packages:script_read',
+  'packages:script_edit',
+  'packages:delete',
+  'redeem:read_codes',
+  'redeem:read_claims',
+  'redeem:create_single',
+  'redeem:create_batch',
+  'users:read',
+  'users:create',
+  'roles:manage',
+  'settings:edit_text',
+  'settings:edit_media',
+  'audit:read',
+];
+
 @Injectable({ providedIn: 'root' })
 export class AppStoreService {
   private readonly api = inject(ApiService);
@@ -19,6 +58,8 @@ export class AppStoreService {
   readonly packages = signal<PackageItem[]>([]);
   readonly members = signal<Member[]>([]);
   readonly user = signal<User | null>(null);
+  readonly roleLabels = signal<Record<string, string>>({ ...ROLE_LABELS });
+  readonly permissionGroups = signal<PermissionGroup[]>([]);
   readonly myMemberId = signal<number | null>(null);
   readonly unreadMessages = signal<number>(0);
   readonly emergencyAuthed = signal<boolean>(false);
@@ -33,27 +74,51 @@ export class AppStoreService {
     return this.user()?.role ?? null;
   });
 
-  readonly hasAdminAccess = computed<boolean>(() => {
-    const r = this.effectiveRole();
-    return r === 'superadmin' || r === 'cs' || r === 'hitter';
+  readonly permSet = computed<Set<string>>(() => {
+    const perms = this.user()?.permissions || [];
+    return new Set(perms);
   });
 
-  readonly canManageOrders = computed<boolean>(() => {
-    const r = this.effectiveRole();
-    return r === 'superadmin' || r === 'cs';
-  });
+  hasPerm(perm: string): boolean {
+    if (this.emergencyAuthed() || this.user()?.role === 'superadmin') return true;
+    return this.permSet().has(perm);
+  }
 
-  readonly canWriteOrderEvents = computed<boolean>(() => {
-    const r = this.effectiveRole();
-    return r === 'superadmin' || r === 'cs' || r === 'hitter';
-  });
+  hasAnyPerm(perms: string[]): boolean {
+    if (this.emergencyAuthed() || this.user()?.role === 'superadmin') return true;
+    const set = this.permSet();
+    return perms.some((p) => set.has(p));
+  }
 
-  readonly canWriteMembersAll = computed<boolean>(() => {
-    const r = this.effectiveRole();
-    return r === 'superadmin' || r === 'cs';
-  });
+  roleLabel(role: string | null | undefined): string {
+    if (!role) return '';
+    return this.roleLabels()[role] || ROLE_LABELS[role] || role;
+  }
 
-  readonly canAscend = computed<boolean>(() => this.effectiveRole() === 'superadmin');
+  readonly hasAdminAccess = computed<boolean>(() => this.hasAnyPerm(ADMIN_ENTRY_PERMS));
+
+  readonly canManageOrders = computed<boolean>(() =>
+    this.hasAnyPerm(['orders:assign', 'orders:status', 'orders:payment', 'orders:aff_write'])
+  );
+
+  readonly canWriteOrderEvents = computed<boolean>(() =>
+    this.hasAnyPerm(['orders:event_write', 'orders:bomb_write'])
+  );
+
+  readonly canWriteMembersAll = computed<boolean>(() =>
+    this.hasAnyPerm([
+      'members:create',
+      'members:edit_basic',
+      'members:edit_stats',
+      'members:edit_media',
+      'members:edit_dep',
+      'members:edit_asm',
+      'members:bind_user',
+      'members:delete',
+    ])
+  );
+
+  readonly canAscend = computed<boolean>(() => this.hasPerm('members:ascend'));
 
   readonly myMember = computed<{ member: Member; index: number } | null>(() => {
     const mid = this.myMemberId();
@@ -80,6 +145,12 @@ export class AppStoreService {
       this.packages.set(data.packages || []);
       this.members.set(data.members || []);
       this.user.set(data.user || null);
+      if (data.role_labels) {
+        this.roleLabels.set({ ...ROLE_LABELS, ...data.role_labels });
+      }
+      if (data.permission_groups) {
+        this.permissionGroups.set(data.permission_groups);
+      }
       this.myMemberId.set(data.my_member_id ?? null);
       this.unreadMessages.set(data.unread_messages || 0);
     } catch {
