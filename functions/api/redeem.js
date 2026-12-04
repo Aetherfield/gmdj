@@ -1,5 +1,5 @@
 import { json, err, readJson } from "../_lib/http.js";
-import { getSessionUser, hasPerm, writeAuditLog } from "../_lib/rbac.js";
+import { getSessionUser, hasAnyPerm, hasPerm, writeAuditLog } from "../_lib/rbac.js";
 import { nowIso, todayCst } from "../_lib/validate.js";
 import { createOrderThread } from "../_lib/messages-schema.js";
 import {
@@ -23,10 +23,12 @@ export async function onRequestGet({ request, env }) {
   const scope = url.searchParams.get("scope") || "mine";
 
   if (scope === "admin") {
-    if (!hasPerm(user, "redeem:manage")) return err("无权管理兑换码", 403);
+    const canCodes = hasPerm(user, "redeem:read_codes");
+    const canClaims = hasPerm(user, "redeem:read_claims");
+    if (!canCodes && !canClaims) return err("无权查看后台兑换码数据", 403);
     const [codesRes, claimsRes] = await Promise.all([
-      env.DB.prepare(`SELECT * FROM redeem_codes ORDER BY id DESC LIMIT 500`).all(),
-      env.DB.prepare(`SELECT * FROM redeem_claims ORDER BY id DESC LIMIT 100`).all(),
+      canCodes ? env.DB.prepare(`SELECT * FROM redeem_codes ORDER BY id DESC LIMIT 500`).all() : Promise.resolve({ results: [] }),
+      canClaims ? env.DB.prepare(`SELECT * FROM redeem_claims ORDER BY id DESC LIMIT 100`).all() : Promise.resolve({ results: [] }),
     ]);
     return json({
       codes: codesRes.results || [],
@@ -58,9 +60,14 @@ export async function onRequestPost({ request, env }) {
 
   // 1. 后台批量 / 单个创建兑换码
   if (b.action === "batch_create") {
-    if (!hasPerm(user, "redeem:manage")) return err("仅客服或超管可创建兑换码", 403);
-
     const mode = b.mode === "manual" ? "manual" : "auto";
+    const needBatch = mode === "auto" || b.source === "txt";
+    if (needBatch && !hasPerm(user, "redeem:create_batch")) {
+      return err("缺少「批量生成/导入TXT」兑换码权限", 403);
+    }
+    if (!needBatch && !hasAnyPerm(user, ["redeem:create_single", "redeem:create_batch"])) {
+      return err("缺少「创建兑换码」权限", 403);
+    }
     const title = String(b.title || "B站宣传福利").trim().slice(0, 80);
     const rewardType = VALID_REWARD_TYPES.has(b.reward_type) ? b.reward_type : "discount";
     const rewardValue = parseFloat(b.reward_value) || 0;
@@ -227,7 +234,7 @@ export async function onRequestPatch({ request, env }) {
   await ensureRedeemSchema(env.DB);
   const user = await getSessionUser(request, env);
   if (!user) return err("请先登录", 401);
-  if (!hasPerm(user, "redeem:manage")) return err("无权管理兑换码", 403);
+  if (!hasAnyPerm(user, ["redeem:toggle_code", "redeem:mark_claim"])) return err("无权修改兑换码或核销状态", 403);
 
   let b;
   try {
@@ -238,6 +245,7 @@ export async function onRequestPatch({ request, env }) {
 
   const now = nowIso();
   if (b.claim_id) {
+    if (!hasPerm(user, "redeem:mark_claim")) return err("缺少「标记/撤回核销」权限", 403);
     const nextStatus = b.status === "used" ? "used" : "claimed";
     await env.DB.prepare(`UPDATE redeem_claims SET status = ? WHERE id = ?`)
       .bind(nextStatus, parseInt(b.claim_id, 10))
@@ -250,6 +258,7 @@ export async function onRequestPatch({ request, env }) {
     .filter((x) => Number.isInteger(x) && x > 0);
   if (!ids.length) return err("请选择兑换码", 400);
 
+  if (!hasPerm(user, "redeem:toggle_code")) return err("缺少「启停兑换码」权限", 403);
   const nextStatus = b.status === "disabled" ? "disabled" : "active";
   const ph = ids.map(() => "?").join(",");
   await env.DB.prepare(`UPDATE redeem_codes SET status = ?, updated_at = ? WHERE id IN (${ph})`)
@@ -263,7 +272,7 @@ export async function onRequestDelete({ request, env }) {
   await ensureRedeemSchema(env.DB);
   const user = await getSessionUser(request, env);
   if (!user) return err("请先登录", 401);
-  if (!hasPerm(user, "redeem:manage")) return err("无权删除兑换码", 403);
+  if (!hasPerm(user, "redeem:delete")) return err("缺少「删除兑换码」权限", 403);
 
   const url = new URL(request.url);
   const rawIds = url.searchParams.get("ids") || url.searchParams.get("id") || "";

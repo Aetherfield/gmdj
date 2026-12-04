@@ -618,6 +618,6 @@ export class InboxComponent implements OnInit {
   }
 
   groupLabel = (r: Role) => GROUP_LABELS[r] || r;
-  roleLabel = (r: string) => ROLE_LABELS[r as Role] || r;
+  roleLabel = (r: string) => this.store.roleLabel(r);
   fmtTime = formatDateTime;
 }

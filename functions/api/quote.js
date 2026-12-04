@@ -38,7 +38,7 @@ export async function onRequestPost({ request, env }) {
 
   if (b.draft_package && typeof b.draft_package === "object") {
     const user = await getSessionUser(request, env);
-    if (!user || !hasPerm(user, "packages:write")) {
+    if (!user || !hasPerm(user, "packages:script_edit")) {
       return err("仅客服或超管可试算草稿脚本", 403);
     }
     const d = b.draft_package;

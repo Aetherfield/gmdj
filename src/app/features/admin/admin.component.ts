@@ -1,15 +1,15 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AppStoreService } from '../../core/services/app-store.service';
-import { ROLE_LABELS } from '../../core/utils/format';
 import { AdminMembersComponent } from './admin-members.component';
 import { AdminPackagesComponent } from './admin-packages.component';
 import { AdminSettingsComponent } from './admin-settings.component';
 import { AdminUsersComponent } from './admin-users.component';
+import { AdminRolesComponent } from './admin-roles.component';
 import { AdminAuditComponent } from './admin-audit.component';
 import { AdminRedeemComponent } from './admin-redeem.component';
 
-type AdminTab = 'members' | 'packages' | 'redeem' | 'settings' | 'users' | 'audit';
+type AdminTab = 'members' | 'packages' | 'redeem' | 'roles' | 'users' | 'settings' | 'audit';
 
 @Component({
   selector: 'app-admin',
@@ -20,6 +20,7 @@ type AdminTab = 'members' | 'packages' | 'redeem' | 'settings' | 'users' | 'audi
     AdminPackagesComponent,
     AdminSettingsComponent,
     AdminUsersComponent,
+    AdminRolesComponent,
     AdminAuditComponent,
     AdminRedeemComponent,
   ],
@@ -31,7 +32,7 @@ type AdminTab = 'members' | 'packages' | 'redeem' | 'settings' | 'users' | 'audi
           <div class="sm">
             当前身份：
             @if (store.effectiveRole(); as r) {
-              <span class="badge" [class]="'b-' + r">{{ roleLabel(r) }}</span>
+              <span class="badge" [class]="'b-' + r">{{ store.roleLabel(r) }}</span>
             }
           </div>
         </div>
@@ -68,11 +69,14 @@ type AdminTab = 'members' | 'packages' | 'redeem' | 'settings' | 'users' | 'audi
         @case ('redeem') {
           <app-admin-redeem />
         }
-        @case ('settings') {
-          <app-admin-settings />
+        @case ('roles') {
+          <app-admin-roles />
         }
         @case ('users') {
           <app-admin-users />
+        }
+        @case ('settings') {
+          <app-admin-settings />
         }
         @case ('audit') {
           <app-admin-audit />
@@ -86,22 +90,57 @@ export class AdminComponent {
   readonly selectedTab = signal<AdminTab>('members');
 
   readonly availableTabs = computed<{ key: AdminTab; label: string; count?: number }[]>(() => {
-    const role = this.store.effectiveRole();
-    const tabs: { key: AdminTab; label: string; count?: number }[] = [
-      { key: 'members', label: '成员与考核', count: this.store.members().length },
-    ];
-    if (role === 'superadmin' || role === 'cs') {
-      tabs.push(
-        { key: 'packages', label: '套餐管理', count: this.store.packages().length },
-        { key: 'redeem', label: '兑换码管理' }
-      );
+    const tabs: { key: AdminTab; label: string; count?: number }[] = [];
+    if (
+      this.store.hasAnyPerm([
+        'members:create',
+        'members:edit_basic',
+        'members:edit_stats',
+        'members:edit_media',
+        'members:edit_dep',
+        'members:edit_asm',
+        'members:bind_user',
+        'members:edit_own',
+        'members:delete',
+        'members:ascend',
+      ])
+    ) {
+      tabs.push({ key: 'members', label: '成员与考核', count: this.store.members().length });
     }
-    if (role === 'superadmin') {
-      tabs.push(
-        { key: 'settings', label: '站点设置' },
-        { key: 'users', label: '用户与权限' },
-        { key: 'audit', label: '审计日志' }
-      );
+    if (
+      this.store.hasAnyPerm([
+        'packages:create',
+        'packages:edit_basic',
+        'packages:edit_price',
+        'packages:toggle_status',
+        'packages:script_read',
+        'packages:script_edit',
+        'packages:delete',
+      ])
+    ) {
+      tabs.push({ key: 'packages', label: '套餐管理', count: this.store.packages().length });
+    }
+    if (
+      this.store.hasAnyPerm([
+        'redeem:read_codes',
+        'redeem:read_claims',
+        'redeem:create_single',
+        'redeem:create_batch',
+      ])
+    ) {
+      tabs.push({ key: 'redeem', label: '兑换码管理' });
+    }
+    if (this.store.hasPerm('roles:manage')) {
+      tabs.push({ key: 'roles', label: '角色组' });
+    }
+    if (this.store.hasAnyPerm(['users:read', 'users:create'])) {
+      tabs.push({ key: 'users', label: '用户与权限' });
+    }
+    if (this.store.hasAnyPerm(['settings:edit_text', 'settings:edit_media'])) {
+      tabs.push({ key: 'settings', label: '站点设置' });
+    }
+    if (this.store.hasPerm('audit:read')) {
+      tabs.push({ key: 'audit', label: '审计日志' });
     }
     return tabs;
   });
@@ -109,10 +148,7 @@ export class AdminComponent {
   readonly activeTab = computed<AdminTab>(() => {
     const tabs = this.availableTabs();
     const cur = this.selectedTab();
+    if (!tabs.length) return 'members';
     return tabs.some((t) => t.key === cur) ? cur : tabs[0].key;
   });
-
-  roleLabel(role: keyof typeof ROLE_LABELS): string {
-    return ROLE_LABELS[role] || role;
-  }
 }

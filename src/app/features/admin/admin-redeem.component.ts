@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RedeemClaimItem, RedeemCodeItem, RedeemRewardType } from '../../core/models';
 import { ApiService } from '../../core/services/api.service';
+import { AppStoreService } from '../../core/services/app-store.service';
 import { ClipboardService } from '../../core/services/clipboard.service';
 import { DialogService } from '../../core/services/dialog.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -26,9 +27,11 @@ type ViewSubTab = 'codes' | 'claims';
       </div>
       <div class="row" style="gap:6px">
         <button type="button" class="btn sm" (click)="load()">刷新</button>
-        <button type="button" class="btn pri sm" (click)="showCreate.set(!showCreate())">
-          {{ showCreate() ? '收起创建面板' : '+ 单个 / 批量创建' }}
-        </button>
+        @if (store.hasAnyPerm(['redeem:create_single', 'redeem:create_batch'])) {
+          <button type="button" class="btn pri sm" (click)="showCreate.set(!showCreate())">
+            {{ showCreate() ? '收起创建面板' : '+ 单个 / 批量创建' }}
+          </button>
+        }
       </div>
     </div>
 
@@ -213,54 +216,30 @@ type ViewSubTab = 'codes' | 'claims';
           <span>全选当前 ({{ selectedIds().length }}/{{ filteredCodes().length }})</span>
         </label>
         <div class="row" style="gap:6px">
-          <button
-            type="button"
-            class="btn sm pri"
-            [disabled]="!selectedIds().length"
-            (click)="exportTxt()"
-          >
-            导出 TXT ({{ selectedIds().length }})
-          </button>
-          <button
-            type="button"
-            class="btn sm"
-            [disabled]="!selectedIds().length"
-            (click)="exportCsv()"
-          >
-            导出 CSV
-          </button>
-          <button
-            type="button"
-            class="btn sm"
-            [disabled]="!selectedIds().length"
-            (click)="copySelected()"
-          >
-            复制选中
-          </button>
-          <button
-            type="button"
-            class="btn sm"
-            [disabled]="!selectedIds().length"
-            (click)="batchToggleStatus('disabled')"
-          >
-            批量停用
-          </button>
-          <button
-            type="button"
-            class="btn sm"
-            [disabled]="!selectedIds().length"
-            (click)="batchToggleStatus('active')"
-          >
-            批量启用
-          </button>
-          <button
-            type="button"
-            class="btn sm danger"
-            [disabled]="!selectedIds().length"
-            (click)="batchDelete()"
-          >
-            批量删除
-          </button>
+          @if (store.hasPerm('redeem:export')) {
+            <button type="button" class="btn sm pri" [disabled]="!selectedIds().length" (click)="exportTxt()">
+              导出 TXT ({{ selectedIds().length }})
+            </button>
+            <button type="button" class="btn sm" [disabled]="!selectedIds().length" (click)="exportCsv()">
+              导出 CSV
+            </button>
+            <button type="button" class="btn sm" [disabled]="!selectedIds().length" (click)="copySelected()">
+              复制选中
+            </button>
+          }
+          @if (store.hasPerm('redeem:toggle_code')) {
+            <button type="button" class="btn sm" [disabled]="!selectedIds().length" (click)="batchToggleStatus('disabled')">
+              批量停用
+            </button>
+            <button type="button" class="btn sm" [disabled]="!selectedIds().length" (click)="batchToggleStatus('active')">
+              批量启用
+            </button>
+          }
+          @if (store.hasPerm('redeem:delete')) {
+            <button type="button" class="btn sm danger" [disabled]="!selectedIds().length" (click)="batchDelete()">
+              批量删除
+            </button>
+          }
         </div>
       </div>
 
@@ -293,13 +272,11 @@ type ViewSubTab = 'codes' | 'claims';
               </div>
               <div class="row" style="gap:6px">
                 <button type="button" class="btn sm" (click)="copyOne(c.code)">复制</button>
-                <button
-                  type="button"
-                  class="btn sm"
-                  (click)="toggleSingleStatus(c)"
-                >
-                  {{ c.status === 'active' ? '停用' : '启用' }}
-                </button>
+                @if (store.hasPerm('redeem:toggle_code')) {
+                  <button type="button" class="btn sm" (click)="toggleSingleStatus(c)">
+                    {{ c.status === 'active' ? '停用' : '启用' }}
+                  </button>
+                }
               </div>
             </div>
           } @empty {
@@ -322,9 +299,11 @@ type ViewSubTab = 'codes' | 'claims';
               </div>
               <div class="sm">{{ cl.reward_snap }} · {{ fmtTime(cl.created_at) }}</div>
             </div>
-            <button type="button" class="btn sm" (click)="toggleClaimUsed(cl)">
-              {{ cl.status === 'used' ? '撤回为待核销' : '标记已核销' }}
-            </button>
+            @if (store.hasPerm('redeem:mark_claim')) {
+              <button type="button" class="btn sm" (click)="toggleClaimUsed(cl)">
+                {{ cl.status === 'used' ? '撤回为待核销' : '标记已核销' }}
+              </button>
+            }
           </div>
         } @empty {
           <div class="empty">暂无核销记录。</div>
@@ -335,6 +314,7 @@ type ViewSubTab = 'codes' | 'claims';
 })
 export class AdminRedeemComponent implements OnInit {
   private readonly api = inject(ApiService);
+  readonly store = inject(AppStoreService);
   private readonly clipboard = inject(ClipboardService);
   private readonly dialog = inject(DialogService);
   private readonly toast = inject(ToastService);
@@ -463,6 +443,7 @@ export class AdminRedeemComponent implements OnInit {
       }>('/api/redeem', {
         action: 'batch_create',
         mode,
+        source: this.createMode(),
         prefix: this.genPrefix,
         length: this.genLength,
         count: this.genCount,

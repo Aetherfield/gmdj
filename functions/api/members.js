@@ -1,12 +1,21 @@
 import { json, err, readJson } from "../_lib/http.js";
-import { getSessionUser, hasPerm, writeAuditLog } from "../_lib/rbac.js";
+import { getSessionUser, hasAnyPerm, hasPerm, writeAuditLog } from "../_lib/rbac.js";
 import { DEP_STATES, ASM_STATES, normalizeBilibiliUrl, cleanImgUrl, nowIso, todayCst } from "../_lib/validate.js";
+
+const ADMIN_MEMBER_EDIT_PERMS = [
+  "members:edit_basic",
+  "members:edit_stats",
+  "members:edit_media",
+  "members:edit_dep",
+  "members:edit_asm",
+  "members:bind_user",
+];
 
 export async function onRequestPost({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
   const user = await getSessionUser(request, env);
   if (!user) return err("请先登录", 401);
-  if (!hasPerm(user, "members:write_all")) return err("仅客服或超管可新增成员", 403);
+  if (!hasPerm(user, "members:create")) return err("缺少「新增打手档案」权限", 403);
 
   let b;
   try {
@@ -32,12 +41,12 @@ export async function onRequestPost({ request, env }) {
   )
     .bind(
       gameId,
-      b.user_id ? parseInt(b.user_id, 10) : null,
+      b.user_id && hasPerm(user, "members:bind_user") ? parseInt(b.user_id, 10) : null,
       String(b.title || "").trim(),
       String(b.plat || "").trim(),
-      dep,
-      asm,
-      bv.url,
+      hasPerm(user, "members:edit_dep") ? dep : "unpaid",
+      hasPerm(user, "members:edit_asm") ? asm : "none",
+      hasPerm(user, "members:edit_asm") ? bv.url : "",
       String(b.ops || "").trim(),
       parseFloat(b.kdN) || 0,
       parseFloat(b.kdC) || 0,
@@ -74,16 +83,20 @@ export async function onRequestPut({ request, env }) {
   const cur = await env.DB.prepare(`SELECT * FROM members WHERE id = ? AND is_active = 1`).bind(dbId).first();
   if (!cur) return err("成员不存在或已飞升", 404);
 
-  const canAll = hasPerm(user, "members:write_all");
-  const canOwn = hasPerm(user, "members:write_own") && cur.user_id === user.id;
-  if (!canAll && !canOwn) return err("无权修改该成员资料", 403);
+  const hasAdminEdit = hasAnyPerm(user, ADMIN_MEMBER_EDIT_PERMS);
+  const canOwn = hasPerm(user, "members:edit_own") && cur.user_id === user.id;
+  if (!hasAdminEdit && !canOwn) return err("无权修改该成员资料", 403);
 
-  const shots = Array.isArray(b.shots) ? b.shots.map(cleanImgUrl).filter(Boolean).slice(0, 8) : JSON.parse(cur.shots_json || "[]");
+  const curShotsJson = cur.shots_json || "[]";
+  const nextShots = Array.isArray(b.shots)
+    ? b.shots.map(cleanImgUrl).filter(Boolean).slice(0, 8)
+    : JSON.parse(curShotsJson);
+  const nextShotsJson = JSON.stringify(nextShots);
   const now = nowIso();
   const updDate = String(b.updated || todayCst());
 
-  if (!canAll) {
-    // 打手仅可修改自己的战绩与干员信息，严禁自改押金/考核/头衔
+  // 仅打手自助模式
+  if (!hasAdminEdit && canOwn) {
     await env.DB.prepare(
       `UPDATE members SET plat=?, ops=?, kd_n=?, kd_c=?, kd_t=?, loss=?, evac=?, avatar=?, shots_json=?, updated_date=?, updated_at=? WHERE id=?`
     )
@@ -96,7 +109,7 @@ export async function onRequestPut({ request, env }) {
         b.loss !== undefined ? String(b.loss ?? "") : cur.loss,
         b.evac !== undefined ? parseFloat(b.evac) || 0 : cur.evac,
         b.avatar !== undefined ? cleanImgUrl(b.avatar) : cur.avatar,
-        JSON.stringify(shots),
+        nextShotsJson,
         updDate,
         now,
         dbId
@@ -105,43 +118,77 @@ export async function onRequestPut({ request, env }) {
     return json({ ok: true });
   }
 
+  // 后台字段级权限校验
   const bv = normalizeBilibiliUrl(b.asmVideo !== undefined ? b.asmVideo : cur.asm_video);
   if (!bv.ok) return err(bv.error, 400);
 
-  const newDep = b.dep !== undefined ? (DEP_STATES.includes(b.dep) ? b.dep : cur.dep) : cur.dep;
-  const newAsm = b.asm !== undefined ? (ASM_STATES.includes(b.asm) ? b.asm : cur.asm) : cur.asm;
-  const newGameId = b.id !== undefined ? String(b.id || "").trim() || cur.game_id : cur.game_id;
+  const nextGameId = b.id !== undefined ? String(b.id || "").trim() || cur.game_id : cur.game_id;
+  const nextUserId = b.user_id !== undefined ? (b.user_id ? parseInt(b.user_id, 10) : null) : cur.user_id;
+  const nextTitle = b.title !== undefined ? String(b.title || "") : cur.title;
+  const nextPlat = b.plat !== undefined ? String(b.plat || "") : cur.plat;
+  const nextOps = b.ops !== undefined ? String(b.ops || "") : cur.ops;
+  const nextDep = b.dep !== undefined ? (DEP_STATES.includes(b.dep) ? b.dep : cur.dep) : cur.dep;
+  const nextAsm = b.asm !== undefined ? (ASM_STATES.includes(b.asm) ? b.asm : cur.asm) : cur.asm;
+  const nextKdN = b.kdN !== undefined ? parseFloat(b.kdN) || 0 : cur.kd_n;
+  const nextKdC = b.kdC !== undefined ? parseFloat(b.kdC) || 0 : cur.kd_c;
+  const nextKdT = b.kdT !== undefined ? parseFloat(b.kdT) || 0 : cur.kd_t;
+  const nextLoss = b.loss !== undefined ? String(b.loss ?? "") : cur.loss;
+  const nextEvac = b.evac !== undefined ? parseFloat(b.evac) || 0 : cur.evac;
+  const nextAvatar = b.avatar !== undefined ? cleanImgUrl(b.avatar) : cur.avatar;
+
+  const basicChanged =
+    nextGameId !== cur.game_id ||
+    nextTitle !== cur.title ||
+    nextPlat !== cur.plat ||
+    nextOps !== cur.ops;
+  const statsChanged =
+    nextKdN !== cur.kd_n ||
+    nextKdC !== cur.kd_c ||
+    nextKdT !== cur.kd_t ||
+    nextLoss !== cur.loss ||
+    nextEvac !== cur.evac;
+  const mediaChanged = nextAvatar !== cur.avatar || nextShotsJson !== curShotsJson;
+  const depChanged = nextDep !== cur.dep;
+  const asmChanged = nextAsm !== cur.asm || bv.url !== (cur.asm_video || "");
+  const bindChanged = nextUserId !== cur.user_id;
+
+  if (basicChanged && !hasPerm(user, "members:edit_basic")) return err("缺少「编辑打手基础资料」权限", 403);
+  if (statsChanged && !hasPerm(user, "members:edit_stats")) return err("缺少「编辑打手战绩数据」权限", 403);
+  if (mediaChanged && !hasPerm(user, "members:edit_media")) return err("缺少「编辑打手头像截图」权限", 403);
+  if (depChanged && !hasPerm(user, "members:edit_dep")) return err("缺少「修改押金状态」权限", 403);
+  if (asmChanged && !hasPerm(user, "members:edit_asm")) return err("缺少「修改考核状态」权限", 403);
+  if (bindChanged && !hasPerm(user, "members:bind_user")) return err("缺少「绑定站内账号」权限", 403);
 
   await env.DB.prepare(
     `UPDATE members SET game_id=?, user_id=?, title=?, plat=?, dep=?, asm=?, asm_video=?, ops=?, kd_n=?, kd_c=?, kd_t=?, loss=?, evac=?, avatar=?, shots_json=?, updated_date=?, updated_at=? WHERE id=?`
   )
     .bind(
-      newGameId,
-      b.user_id !== undefined ? (b.user_id ? parseInt(b.user_id, 10) : null) : cur.user_id,
-      b.title !== undefined ? String(b.title || "") : cur.title,
-      b.plat !== undefined ? String(b.plat || "") : cur.plat,
-      newDep,
-      newAsm,
+      nextGameId,
+      nextUserId,
+      nextTitle,
+      nextPlat,
+      nextDep,
+      nextAsm,
       bv.url,
-      b.ops !== undefined ? String(b.ops || "") : cur.ops,
-      b.kdN !== undefined ? parseFloat(b.kdN) || 0 : cur.kd_n,
-      b.kdC !== undefined ? parseFloat(b.kdC) || 0 : cur.kd_c,
-      b.kdT !== undefined ? parseFloat(b.kdT) || 0 : cur.kd_t,
-      b.loss !== undefined ? String(b.loss ?? "") : cur.loss,
-      b.evac !== undefined ? parseFloat(b.evac) || 0 : cur.evac,
-      b.avatar !== undefined ? cleanImgUrl(b.avatar) : cur.avatar,
-      JSON.stringify(shots),
+      nextOps,
+      nextKdN,
+      nextKdC,
+      nextKdT,
+      nextLoss,
+      nextEvac,
+      nextAvatar,
+      nextShotsJson,
       updDate,
       now,
       dbId
     )
     .run();
 
-  if (newDep !== cur.dep || newAsm !== cur.asm || bv.url !== cur.asm_video) {
+  if (depChanged || asmChanged) {
     await writeAuditLog(env.DB, user, "member_dep_asm_update", "member", dbId, {
-      game_id: newGameId,
+      game_id: nextGameId,
       before: { dep: cur.dep, asm: cur.asm, asm_video: cur.asm_video },
-      after: { dep: newDep, asm: newAsm, asm_video: bv.url },
+      after: { dep: nextDep, asm: nextAsm, asm_video: bv.url },
     });
   }
 
@@ -152,7 +199,7 @@ export async function onRequestDelete({ request, env }) {
   if (!env.DB) return err("未绑定 D1 数据库", 500);
   const user = await getSessionUser(request, env);
   if (!user) return err("请先登录", 401);
-  if (!hasPerm(user, "members:write_all")) return err("无权删除成员", 403);
+  if (!hasPerm(user, "members:delete")) return err("缺少「删除/下架打手」权限", 403);
 
   const dbId = parseInt(new URL(request.url).searchParams.get("id") || "", 10);
   if (!dbId) return err("缺少成员 db_id", 400);
