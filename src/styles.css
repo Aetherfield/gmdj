@@ -82,7 +82,7 @@ a { color: var(--ac); }
 .gd { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 14px; text-align: center; }
 .gd a, .gd button { all: unset; cursor: pointer; font-size: 12px; display: grid; gap: 4px; justify-items: center; color: var(--ink); }
 .ic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; }
-.ic svg, .tb svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.ic i, .tb i { font-size: 19px; line-height: 1; display: block; }
 
 .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
 .chips button {
@@ -299,7 +299,7 @@ textarea { width: 100%; min-height: 90px; font-family: ui-monospace, Menlo, Cons
 .btn, .pc, .gd a, .gd button, .tb a, .tb button { transition: transform .12s, background-color .2s, color .2s; }
 .btn:active, .pc:active, .gd a:active, .gd button:active, .tb a:active, .tb button:active { transform: scale(.95); }
 .tb .mid:active { transform: scale(.92); }
-.tb a.active svg { animation: bob .38s ease-out; }
+.tb a.active i { animation: bob .38s ease-out; }
 
 @keyframes pg { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 @keyframes up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
@@ -381,9 +381,9 @@ textarea { width: 100%; min-height: 90px; font-family: ui-monospace, Menlo, Cons
   .pg { padding: 8px 8px 68px; }
   h2 { font-size: 15px; margin: 14px 0 8px; }
   .tb a, .tb button { padding: 5px 0 3px; font-size: 10px; }
-  .tb svg { width: 18px; height: 18px; }
+  .tb i { font-size: 16px; }
   .tb .mid { top: -8px; width: 44px; height: 44px; margin: 0 2px; border-width: 3px; }
-  .tb .mid svg { width: 16px; height: 16px; }
+  .tb .mid i { font-size: 15px; }
   .bn { padding: 12px; border-radius: 12px; }
   .bn b { font-size: 18px; }
   .bn span { font-size: 12px; }
@@ -391,7 +391,7 @@ textarea { width: 100%; min-height: 90px; font-family: ui-monospace, Menlo, Cons
   .sb button { padding: 4px 10px; }
   .gd { gap: 2px; margin-top: 10px; }
   .ic { width: 36px; height: 36px; }
-  .ic svg { width: 18px; height: 18px; }
+  .ic i { font-size: 16px; }
   .gd a, .gd button { font-size: 10px; }
   .cv { padding: 7px; }
   .cv b { font-size: 15px; }
@@ -488,7 +488,7 @@ textarea { width: 100%; min-height: 90px; font-family: ui-monospace, Menlo, Cons
   display: inline-flex;
   align-items: center;
 }
-.pwd-eye svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+.pwd-eye i { font-size: 16px; }
 
 .code-row { display: flex; gap: 8px; }
 .code-row input { flex: 1; }
@@ -522,7 +522,7 @@ textarea { width: 100%; min-height: 90px; font-family: ui-monospace, Menlo, Cons
   padding: 4px 6px;
 }
 .text-link:hover { color: var(--ac); }
-.text-link svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; }
+.text-link i { font-size: 13px; }
 
 /* === /#/me App-style Profile & Grouped Menus === */
 .me-hero {
@@ -562,7 +562,7 @@ textarea { width: 100%; min-height: 90px; font-family: ui-monospace, Menlo, Cons
   align-items: center;
 }
 .icon-btn:hover { color: var(--ac); }
-.icon-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; }
+.icon-btn i { font-size: 14px; }
 .name-edit-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .name-edit-row input { flex: 1; min-width: 120px; padding: 5px 8px; }
 
@@ -594,11 +594,11 @@ textarea { width: 100%; min-height: 90px; font-family: ui-monospace, Menlo, Cons
   place-items: center;
   flex: none;
 }
-.m-ic svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+.m-ic i { font-size: 16px; }
 .m-body { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .m-body b { font-size: 14px; font-weight: 600; }
 .m-chev { color: var(--mut); flex: none; }
-.m-chev svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
+.m-chev i { font-size: 13px; }
 .m-pill {
   background: var(--red);
   color: #fff;
@@ -641,7 +641,7 @@ textarea { width: 100%; min-height: 90px; font-family: ui-monospace, Menlo, Cons
   font-weight: 600;
   gap: 6px;
 }
-.logout-btn svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 2; }
+.logout-btn i { font-size: 15px; }
 
 /* === Toast Banner === */
 .toast-wrap {
