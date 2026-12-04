@@ -25,12 +25,10 @@ import { DialogService } from '../../core/services/dialog.service';
         (click)="onAsmClick($event)"
       >
         @if (playableVideo) {
-          <span>▶ </span>
+          <i class="fa-solid fa-play" style="font-size:10px" aria-hidden="true"></i>
         }
         @if (member.asm === 'exempt') {
-          <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
-            <path d="M3 8l4 3 5-6 5 6 4-3-2 10H5z" />
-          </svg>
+          <i class="fa-solid fa-crown" style="font-size:11px" aria-hidden="true"></i>
         }
         {{ asmMeta.label }}
       </button>
